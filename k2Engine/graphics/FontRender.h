@@ -157,6 +157,13 @@ namespace nsK2Engine {
 		/// <param name="isDrawShadow">影を描画する？</param>
 		/// <param name="shadowOffset">影を描画するときのピクセルのオフセット量。</param>
 		/// <param name="shadowColor">影の色。</param>
+		/// <summary>
+		/// フォントの種類を設定。enFontType_Brush で筆文字。
+		/// </summary>
+		void SetFontType(EnFontType fontType)
+		{
+			m_font.SetFontType(fontType);
+		}
 		void SetShadowParam(bool isDrawShadow, float shadowOffset, const Vector4& shadowColor)
 		{
 			m_font.SetShadowParam(isDrawShadow, shadowOffset, shadowColor);

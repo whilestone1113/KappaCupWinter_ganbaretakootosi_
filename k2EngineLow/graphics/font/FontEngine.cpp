@@ -18,7 +18,7 @@ namespace nsK2EngineLow {
 		// ディスクリプタヒープを作成。
 		D3D12_DESCRIPTOR_HEAP_DESC srvHeapDesc = {};
 
-		srvHeapDesc.NumDescriptors = 1;
+		srvHeapDesc.NumDescriptors = enFontType_Num;
 		srvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
 		srvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 		auto hr = d3dDevice->CreateDescriptorHeap(&srvHeapDesc, IID_PPV_ARGS(&m_srvDescriptorHeap));
@@ -49,12 +49,37 @@ namespace nsK2EngineLow {
 		// SpriteFontを作成。
 		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = m_srvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = m_srvDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
-		m_spriteFont = make_unique<SpriteFont>(
+		m_spriteFont[enFontType_Default] = make_unique<SpriteFont>(
 			d3dDevice,
 			re,
 			L"Assets/font/myfile.spritefont",
 			cpuHandle,
 			gpuHandle);
+
+		// 筆文字フォント(ファイルがあれば読み込む)。
+		const wchar_t* brushFontPath = L"Assets/font/brush.spritefont";
+		if (GetFileAttributesW(brushFontPath) != INVALID_FILE_ATTRIBUTES) {
+			UINT increment = d3dDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+			cpuHandle.ptr += increment;
+			gpuHandle.ptr += increment;
+			m_spriteFont[enFontType_Brush] = make_unique<SpriteFont>(
+				d3dDevice,
+				re,
+				brushFontPath,
+				cpuHandle,
+				gpuHandle);
+			// 同じ大きさ(scale)で、いつものフォントと同じくらいの大きさに見えるようにする。
+			// 全角1文字の送り幅(次の文字までの幅)で比べる。
+			auto getAdvance = [](const SpriteFont* font) {
+				const SpriteFont::Glyph* glyph = font->FindGlyph(L'あ');
+				return glyph->XOffset + (float)(glyph->Subrect.right - glyph->Subrect.left) + glyph->XAdvance;
+			};
+			float baseWidth = getAdvance(m_spriteFont[enFontType_Default].get());
+			float brushWidth = getAdvance(m_spriteFont[enFontType_Brush].get());
+			if (baseWidth > 0.0f && brushWidth > 0.0f) {
+				m_fontScale[enFontType_Brush] = baseWidth / brushWidth;
+			}
+		}
 
 		re.End(g_graphicsEngine->GetCommandQueue());
 	}
@@ -81,17 +106,26 @@ namespace nsK2EngineLow {
 		const Vector4& color,
 		float rotation,
 		float scale,
-		Vector2 pivot
+		Vector2 pivot,
+		EnFontType fontType
 	)
 	{
-		m_spriteFont->DrawString(
+		SpriteFont* spriteFont = m_spriteFont[fontType].get();
+		float fontScale = m_fontScale[fontType];
+		if (spriteFont == nullptr) {
+			// 読み込めていないフォントは、いつものフォントで描く。
+			spriteFont = m_spriteFont[enFontType_Default].get();
+			fontScale = 1.0f;
+		}
+		// ピボットはフォントの画像のピクセル単位なので、大きさの倍率で割る。
+		spriteFont->DrawString(
 			m_spriteBatch.get(),
 			text,
 			position.vec,
 			color,
 			rotation,
-			DirectX::XMFLOAT2(pivot.x, pivot.y),
-			scale
+			DirectX::XMFLOAT2(pivot.x / fontScale, pivot.y / fontScale),
+			scale * fontScale
 		);
 	}
 }

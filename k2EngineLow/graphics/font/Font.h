@@ -47,6 +47,13 @@ namespace nsK2EngineLow {
 		/// <param name="isDrawShadow">影を描画する</param>
 		/// <param name="shadowOffset">影オフセット</param>
 		/// <param name="shadowColor">影カラー</param>
+		/// <summary>
+		/// フォントの種類を設定(筆文字など)
+		/// </summary>
+		void SetFontType(EnFontType fontType)
+		{
+			m_fontType = fontType;
+		}
 		void SetShadowParam(bool isDrawShadow, float shadowOffset, const Vector4& shadowColor)
 		{
 			m_isDrawShadow = isDrawShadow;
@@ -60,5 +67,6 @@ namespace nsK2EngineLow {
 		float m_shadowOffset = 0.0f;						//　影を書くときのピクセルのオフセット量。
 		Vector4 m_shadowColor;								//　影の色。
 		Matrix m_scaleMat;
+		EnFontType m_fontType = enFontType_Default;	//　フォントの種類。
 	};
 }

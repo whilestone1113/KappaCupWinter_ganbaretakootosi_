@@ -2,6 +2,14 @@
 
 namespace nsK2EngineLow {
 	/// <summary>
+	/// フォントの種類。
+	/// </summary>
+	enum EnFontType {
+		enFontType_Default,	// いつものフォント(Assets/font/myfile.spritefont)
+		enFontType_Brush,	// 筆文字(Assets/font/brush.spritefont)。ファイルが無ければ、いつものフォントになる
+		enFontType_Num
+	};
+	/// <summary>
 	/// フォントエンジン。
 	/// </summary>
 	/// <remarks>
@@ -44,7 +52,8 @@ namespace nsK2EngineLow {
 			const Vector4& color,
 			float rotation,
 			float scale,
-			Vector2 pivot
+			Vector2 pivot,
+			EnFontType fontType = enFontType_Default
 		);
 		/// <summary>
 		/// 描画終了。
@@ -52,7 +61,8 @@ namespace nsK2EngineLow {
 		void EndDraw(RenderContext& rc);
 	private:
 		std::unique_ptr<DirectX::SpriteBatch> m_spriteBatch;	//スプライトバッチ。
-		std::unique_ptr<DirectX::SpriteFont>	m_spriteFont;	//スプライトフォント。
+		std::unique_ptr<DirectX::SpriteFont>	m_spriteFont[enFontType_Num];	//スプライトフォント。
+		float m_fontScale[enFontType_Num] = { 1.0f, 1.0f };	// 全角1文字の幅を、いつものフォントにそろえる倍率。
 		ID3D12DescriptorHeap* m_srvDescriptorHeap = nullptr;	//SRVのディスクリプタヒープ。
 	};
 }

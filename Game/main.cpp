@@ -5,6 +5,8 @@
 #include<dxgidebug.h>
 
 #include "Game.h"
+#include "Title.h"
+#include "Input.h"
 
 
 
@@ -34,7 +36,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 	//////////////////////////////////////
 
 	//Gameクラスのオブジェクトを作成。
-	NewGO<Game>(0, "game");
+	NewGO<Title>(0, "title");
 
 	//////////////////////////////////////
 	// 初期化を行うコードを書くのはここまで！！！
@@ -46,6 +48,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 		if (g_pad[0]->IsTrigger(enButtonA) ){
 			g_pad[0]->SetVibration(/*durationSec=*/0.5f, /*normalizedPower=*/1.0f);
 		}
+		// keyboard / mouse input (Input.h)
+		GameInput::Update();
 		K2Engine::GetInstance()->Execute();
 	}
 

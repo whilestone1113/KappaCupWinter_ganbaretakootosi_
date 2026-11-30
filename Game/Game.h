@@ -1,23 +1,86 @@
-#pragma once
+﻿#pragma once
 
-#include "Level3DRender/LevelRender.h"
+#include "k2EnginePreCompile.h"
+#include <random>
 
 class Player;
-class GameCamera; 
-class MainMap;
+class GameCamera;
+class Enemy;
 
 class Game : public IGameObject
 {
 public:
-	Game() {}
-	~Game() {}
-	bool Start();
-	void Update();
-	void Render(RenderContext& rc);
+    bool Start();
+    void Update();
+    void Render(RenderContext& rc);
 
-	Player* player;			//プレイヤー。
-	GameCamera* gameCamera;			//ゲームカメラ。
+
+    // 時間切れになったか
+    bool IsTimeUp() const { return m_isTimeUp; }
+    void EndGame();         // 時間切れで、リザルトへ進む
+    void ReturnToTitle();   // 設定画面の「タイトルへ戻る」で、ゲームをやめてタイトルへ
+
+    // 崖下(谷)から凧を1体出す。startY = 出てくる高さ
+    void SpawnEnemy(float startY = -2300.0f);
 private:
-	
-};
+    void DeleteInGameObjects();   // インゲームのオブジェクトを全部片づける(自分も消す)
 
+    // ---- 難易度とボス ----
+    void UpdateDifficulty();      // 時間がたつほど難易度を上げる
+    void UpdateBoss(float deltaTime); // ボスを出す・HPを表示する
+    void SpawnBoss();
+    void SpawnBossGuard(int slot);    // ボスの前に、護衛のタンクを1体出す(slot = 横のならび 0〜)
+    void UpdateBossGuards(float deltaTime); // 護衛が減ったら補充する。ボスを倒したら護衛をやめさせる
+    int  CountBossGuards() const;     // 今いる護衛の数
+    int  GetTargetEnemyNum() const;   // 今、飛ばしておく凧の数
+    float GetSpawnInterval() const;   // 今の補充の間隔(秒)
+
+    // プレイヤー
+    Player* player = nullptr;
+
+    // ゲームカメラ
+    GameCamera* gameCamera = nullptr;
+
+    //空
+    SkyCube* m_skyCube = nullptr;
+
+
+    static constexpr float TIME_LIMIT = 180.0f;   // 3分 = 180秒
+    float      m_timeLimit = TIME_LIMIT;
+    bool       m_isTimeUp = false;     // 0になったらtrue
+    FontRender m_timerFont;            // 時間の表示
+
+    std::mt19937 m_rand{ std::random_device{}() };
+    int m_lastSpawnDefeated = 0;
+
+    // 凧の補充
+    //  難易度 0.0 → 1.0 に合わせて、MIN から MAX へだんだん変わる
+    static constexpr int   ENEMY_NUM = 5;              // 最初に出す凧の数
+    static constexpr int   ENEMY_NUM_MIN = 5;          // 飛んでいる凧の数(最初)
+    static constexpr int   ENEMY_NUM_MAX = 10;         // 飛んでいる凧の数(一番むずかしい時)
+    static constexpr int   ENEMY_NUM_BOSS = 4;         // ボスと戦っている間の凧の数(ボスに集中できるよう少なめ)
+    static constexpr int   ENEMY_POOL_PER_TYPE = 8;    // 種類ごとに先に作っておく凧の数(使い回す。護衛のタンクの分も入れて多め)
+    static constexpr float SPAWN_INTERVAL_MIN = 1.0f;  // 補充する間隔(最初)
+    static constexpr float SPAWN_INTERVAL_MAX = 0.4f;  // 補充する間隔(一番むずかしい時)
+    float m_spawnTimer = 0.0f;
+
+    // 難易度(0.0〜1.0)。ボスが出る時に 1.0 になる
+    float m_difficulty = 0.0f;
+
+    // ボス
+    static constexpr float BOSS_APPEAR_TIME = 60.0f;   // 残り時間がこの秒数になったらボスが出る
+    static constexpr float MESSAGE_TIME = 3.0f;        // 「ボス出現」などの文字を出しておく秒数
+    Enemy*     m_boss = nullptr;
+    bool       m_isBossSpawned = false;
+    bool       m_wasBossDefeated = false;
+    float      m_messageTimer = 0.0f;
+    FontRender m_messageFont;          // 「BOSS 出現!」「BOSS 撃破!」
+    FontRender m_bossHpFont;           // ボスのHPバー
+
+    // ボスの護衛(ボスの前に出て、弾を邪魔するタンク)
+    static constexpr int   BOSS_GUARD_NUM = 3;           // 護衛の数(ボスの前に横にならぶ)
+    static constexpr float BOSS_GUARD_INTERVAL = 6.0f;   // 減った護衛を補充する間隔(秒)
+    static constexpr float BOSS_GUARD_DISTANCE = 700.0f; // ボスからプレイヤーのほうへ、どれだけ前に出るか
+    static constexpr float BOSS_GUARD_SPACING = 450.0f;  // 護衛どうしの横の間かく
+    float m_guardTimer = 0.0f;
+};

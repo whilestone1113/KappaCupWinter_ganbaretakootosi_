@@ -11,19 +11,37 @@
     <ClCompile Include="system\system.cpp">
       <Filter>system</Filter>
     </ClCompile>
+    <ClCompile Include="Input.cpp" />
+    <ClCompile Include="Loading.cpp" />
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="GameCamera.cpp" />
     <ClCompile Include="MainMap.cpp" />
+    <ClCompile Include="Ball.cpp" />
+    <ClCompile Include="Reticle.cpp" />
+    <ClCompile Include="TrajectoryLine.cpp" />
+    <ClCompile Include="Enemy.cpp" />
+    <ClCompile Include="Title.cpp" />
+    <ClCompile Include="GameSettings.cpp" />
+    <ClCompile Include="SettingsMenu.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="system\system.h">
       <Filter>system</Filter>
     </ClInclude>
+    <ClInclude Include="Input.h" />
+    <ClInclude Include="Loading.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="GameCamera.h" />
     <ClInclude Include="MainMap.h" />
+    <ClInclude Include="Ball.h" />
+    <ClInclude Include="Reticle.h" />
+    <ClInclude Include="TrajectoryLine.h" />
+    <ClInclude Include="Enemy.h" />
+    <ClInclude Include="Title.h" />
+    <ClInclude Include="GameSettings.h" />
+    <ClInclude Include="SettingsMenu.h" />
   </ItemGroup>
 </Project>

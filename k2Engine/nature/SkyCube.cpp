@@ -5,7 +5,9 @@ namespace nsK2Engine {
 
 	SkyCube::SkyCube()
 	{
-		m_textureFilePaths[enSkyCubeType_Day] = L"Assets/modelData/preset/skyCubeMap.dds";
+		//m_textureFilePaths[enSkyCubeType_Day] = L"Assets/modelData/preset/skyCubeMap.dds";
+		m_textureFilePaths[enSkyCubeType_Day] = L"Assets/modelData/sky_day_cube.dds";//Ž©•ª‚Ì
+
 		m_textureFilePaths[enSkyCubeType_Night] = L"Assets/modelData/preset/skyCubeMapNight.dds";
 		m_textureFilePaths[enSkyCubeType_Snow] = L"Assets/modelData/preset/skyCubeMapSnow.dds";
 		m_textureFilePaths[enSkyCubeType_Snow_2] = L"Assets/modelData/preset/skyCubeMapSnow_2.dds";
@@ -24,7 +26,7 @@ namespace nsK2Engine {
 		//m_textureFilePaths[enSkyCubeType_SpaceToon] = L"Assets/modelData/preset/skyCubeMapSpace_Toon.dds";
 		m_textureFilePaths[enSkyCubeType_SpaceToon_2] = L"Assets/modelData/preset/skyCubeMapSpace_Toon_2.dds";
 	}
-
+	
 	SkyCube::~SkyCube()
 	{
 

@@ -1,11 +1,30 @@
-#include "stdafx.h"
+﻿#include "stdafx.h"
 #include "Game.h"
 #include "Player.h"
 #include "GameCamera.h"
 #include "MainMap.h"
+#include "Reticle.h"
+#include "Enemy.h"
+#include "Result.h"
+#include "TrajectoryLine.h"
+#include "Input.h"
+#include "Loading.h"
+#include "Title.h"
+#include "GameSettings.h"
+#include "SettingsMenu.h"
+
 
 bool Game::Start()
 {
+	// 前のゲームの記録を消す
+	Enemy::ResetDefeatedCount();
+	Enemy::ResetAbilityFlag();
+
+	// マウスで視点を動かせるように、マウスを画面に閉じ込める
+	GameInput::SetMouseLock(true);
+	//当たり判定可視化
+	//PhysicsWorld::GetInstance()->EnableDrawDebugWireFrame();
+
 
 	//プレイヤーのオブジェクトを作る。
 	player = NewGO<Player>(0, "player");
@@ -14,23 +33,510 @@ bool Game::Start()
 	// 次のGamem
 	NewGO<MainMap>(0, "mainMap");
 
+	
+
 
 
 	//ゲームカメラのオブジェクトを作る。
 	gameCamera = NewGO<GameCamera>(0, "gamecamera");
 
+	// レティクルを作る
+	NewGO<Reticle>(2, "reticle");
+
+	// 弾の予測線を作る(カメラの後に更新するので優先度2)
+	NewGO<TrajectoryLine>(2, "trajectoryLine");
+
+	/////エネミー///////////////
+	//////////////////////////////
+
+	/*Enemy* normal = NewGO<Enemy>(0, "enemy");
+	normal->SetEnemyType(Enemy::enNormal);
+	normal->SetPosition(Vector3(0.0f, 300.0f, 800.0f));
+
+	Enemy* speed = NewGO<Enemy>(0, "enemy");
+	speed->SetEnemyType(Enemy::enSpeed);
+	speed->SetPosition(Vector3(0.0f, 500.0f, 800.0f));
+
+	Enemy* tank = NewGO<Enemy>(0, "enemy");
+	tank->SetEnemyType(Enemy::enTank);
+	tank->SetPosition(Vector3(500.0f, 300.0f, 800.0f));
+
+	Enemy* special = NewGO<Enemy>(0, "enemy");
+	special->SetEnemyType(Enemy::enSpecial);
+	special->SetPosition(Vector3(-500.0f, 300.0f, 800.0f));*/
+
+	// エネミーを横一列に配置
+
+		// 最初のエネミーを、ランダムな種類で7体出す
+	m_lastSpawnDefeated = Enemy::GetDefeatedCount();   // 撃破数の基準をそろえる
+	Enemy::ResetEscapedCount();
+
+	// 凧をロード中にまとめて作っておく(ラグ対策: 出すたびに作ると重いため)
+	for (int type = 0; type < Enemy::NORMAL_TYPE_NUM; type++)
+	{
+		for (int i = 0; i < ENEMY_POOL_PER_TYPE; i++)
+		{
+			Enemy* enemy = NewGO<Enemy>(0, "enemy");
+			enemy->SetEnemyType((Enemy::EnemyType)type);
+		}
+	}
+
+	// ボスも、ロード中に1体だけ作っておく(出番が来るまでは、しまっておく)
+	m_boss = NewGO<Enemy>(0, "enemy");
+	m_boss->SetEnemyType(Enemy::enBoss);
+	m_isBossSpawned = false;
+	m_wasBossDefeated = false;
+	m_messageTimer = 0.0f;
+	m_difficulty = 0.0f;
+	Enemy::SetDifficulty(0.0f);
+
+	// 最初は高さをばらけさせて、すぐ何体か見えるようにする
+	{
+		std::uniform_real_distribution<float> startY(-2200.0f, -700.0f);
+		for (int i = 0; i < ENEMY_NUM; i++)
+		{
+			SpawnEnemy(startY(m_rand));
+		}
+	}
+////////////////////////////
+
+
+	
+
+
+	//空の処理
+	m_skyCube = NewGO<SkyCube>(0, "skycube");
+
+	// 既存の昼空
+	m_skyCube->SetType(enSkyCubeType_Day);
+
+	m_skyCube->SetScale(2000.0f);
+	m_skyCube->SetLuminance(1.0f);
+
+
+	// 制限時間の表示
+	m_timerFont.SetText(L"3:00");
+	m_timerFont.SetPosition(Vector3(-50.0f, 320.0f, 0.0f));   // 画面の上の真ん中あたり
+	m_timerFont.SetScale(1.5f);
+
+	// ボスの文字(出す時に中身を入れる)
+	m_messageFont.SetPosition(Vector3(-200.0f, 150.0f, 0.0f));
+	m_messageFont.SetScale(2.0f);
+	m_bossHpFont.SetPosition(Vector3(-330.0f, 250.0f, 0.0f));
+	m_bossHpFont.SetScale(0.9f);
+	m_bossHpFont.SetColor(Vector4(1.0f, 0.4f, 0.3f, 1.0f));
+
+
+
+
+
 	return true;
-
-
 }
 
 void Game::Update()
 {
-	// g_renderingEngine->DisableRaytracing();
-	
+
+	 g_renderingEngine->DisableRaytracing();
+
+	 // 空はカメラについていく
+	 m_skyCube->SetPosition(g_camera3D->GetPosition());
+
+	 // 設定画面が開いている間は、ゲームを止める(時間も減らない)
+	 if (GameSettings::IsMenuOpen())
+	 {
+		 return;
+	 }
+
+	 bool isLoading = (FindGO<Loading>("loading") != nullptr);
+
+	 // Esc(コントローラーはSTART)で設定画面を開く(ロード中は開かない)
+	 if (isLoading == false && m_isTimeUp == false
+		 && (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonStart)))
+	 {
+		 SettingsMenu::Open();
+		 return;
+	 }
+
+	 //////////時間制限コード/////////////////////
+
+	 // 制限時間を減らす
+	 //  ・ロード画面が出ている間は減らさない(読み込みの数秒で時間が減らないように)
+	 //  ・ウィンドウを動かした時などに1フレームが長くなっても、0.1秒までしか減らさない
+	 if (m_isTimeUp == false && isLoading == false)
+	 {
+		 float deltaTime = g_gameTime->GetFrameDeltaTime();
+		 if (deltaTime > 0.1f)
+		 {
+			 deltaTime = 0.1f;
+		 }
+		 m_timeLimit -= deltaTime;
+
+		 if (m_timeLimit <= 0.0f)
+		 {
+			 m_timeLimit = 0.0f;
+			 m_isTimeUp = true;     // ← 0になったらフラグを立てる
+		 }
+	 }
+
+	 // 「3:00」の形で表示(切り上げると、最初が3:00に見える)
+	 int total = (int)ceilf(m_timeLimit);
+	 wchar_t text[16];
+	 swprintf_s(text, L"%d:%02d", total / 60, total % 60);
+	 m_timerFont.SetText(text);
+
+	 //Game* game = FindGO<Game>("game");
+	 //   // NewGO<Game>の名前に合わせる
+	 if (m_isTimeUp)
+	 {
+		 EndGame();
+		 return;
+	 }
+	 ////////////////////////////////////////////////
+
+
+	 // 時間がたつほど難易度を上げる。最後にボスを出す
+	 UpdateDifficulty();
+	 UpdateBoss(1.0f / 60.0f);
+
+	 // 飛んでいる凧が決めた数より少なければ、崖下から補充する
+	 // (倒した分も、逃げられた分も補充される。ボスは数えない)
+	 m_spawnTimer -= 1.0f / 60.0f;
+	 if (m_spawnTimer <= 0.0f)
+	 {
+		 int aliveNum = 0;
+		 for (Enemy* enemy : Enemy::GetList())
+		 {
+			 // ボスと護衛は数えない
+			 if (enemy->IsAlive() && enemy->IsBoss() == false && enemy->IsGuard() == false) { aliveNum++; }
+		 }
+		 if (aliveNum < GetTargetEnemyNum())
+		 {
+			 SpawnEnemy();
+			 m_spawnTimer = GetSpawnInterval();
+		 }
+	 }
+}
+
+void Game::UpdateDifficulty()
+{
+	// 始まってからの時間。ボスが出る時に難易度が 1.0 になるようにする
+	//  例) 3分・残り1:00でボス → 0秒で0.0、60秒で0.5、120秒で1.0
+	float elapsed = TIME_LIMIT - m_timeLimit;
+	float level = elapsed / (TIME_LIMIT - BOSS_APPEAR_TIME);
+	if (level < 0.0f) { level = 0.0f; }
+	if (level > 1.0f) { level = 1.0f; }
+
+	m_difficulty = level;
+	Enemy::SetDifficulty(level);   // 次に出てくる凧から、速さなどが変わる
+}
+
+int Game::GetTargetEnemyNum() const
+{
+	// ボスと戦っている間は、ふつうの凧を少なめにする
+	if (m_isBossSpawned && m_boss != nullptr && m_boss->IsAlive())
+	{
+		return ENEMY_NUM_BOSS;
+	}
+	float num = ENEMY_NUM_MIN + (ENEMY_NUM_MAX - ENEMY_NUM_MIN) * m_difficulty;
+	return (int)(num + 0.5f);   // 四捨五入
+}
+
+float Game::GetSpawnInterval() const
+{
+	return SPAWN_INTERVAL_MIN + (SPAWN_INTERVAL_MAX - SPAWN_INTERVAL_MIN) * m_difficulty;
+}
+
+void Game::UpdateBoss(float deltaTime)
+{
+	// 残り時間が BOSS_APPEAR_TIME 秒になったら、ボスを出す
+	if (m_isBossSpawned == false && m_timeLimit <= BOSS_APPEAR_TIME)
+	{
+		SpawnBoss();
+	}
+
+	// ボスを倒した瞬間
+	if (m_isBossSpawned && m_wasBossDefeated == false && Enemy::IsBossDefeated())
+	{
+		m_wasBossDefeated = true;
+		wchar_t text[64];
+		swprintf_s(text, L"BOSS 撃破!  +%d", Enemy::GetPoint(Enemy::enBoss));
+		m_messageFont.SetText(text);
+		m_messageFont.SetColor(Vector4(1.0f, 0.85f, 0.3f, 1.0f));
+		m_messageTimer = MESSAGE_TIME;
+	}
+
+	if (m_messageTimer > 0.0f)
+	{
+		m_messageTimer -= deltaTime;
+	}
+
+	UpdateBossGuards(deltaTime);
+
+	// ボスのHPバー
+	//  例) BOSS [################........]  25/40
+	if (m_boss != nullptr && m_boss->IsAlive())
+	{
+		const int BAR_LENGTH = 24;
+		int hp = m_boss->GetHp();
+		int maxHp = m_boss->GetMaxHp();
+		int filled = (hp * BAR_LENGTH + maxHp - 1) / maxHp;   // 少しでも残っていれば1マスは出す
+
+		wchar_t bar[BAR_LENGTH + 1];
+		for (int i = 0; i < BAR_LENGTH; i++)
+		{
+			bar[i] = (i < filled) ? L'#' : L'.';
+		}
+		bar[BAR_LENGTH] = L'\0';
+
+		wchar_t text[96];
+		swprintf_s(text, L"BOSS [%ls] %d/%d", bar, hp, maxHp);
+		m_bossHpFont.SetText(text);
+	}
+}
+
+void Game::SpawnBoss()
+{
+	m_isBossSpawned = true;
+	if (m_boss == nullptr)
+	{
+		return;
+	}
+
+	// 谷の真ん中あたりから、大きく上がってくる
+	//  ※ x の値は SpawnEnemy の minX 〜 maxX の間にする
+	Vector3 pos(-2000.0f, -1500.0f, 0.0f);
+	const float targetY = 350.0f;   // 少し見上げる高さ
+	m_boss->Activate(pos, targetY, player->GetPosition());
+
+	// 「BOSS 出現!」を出す
+	m_messageFont.SetText(L"BOSS 出現!");
+	m_messageFont.SetColor(Vector4(1.0f, 0.3f, 0.2f, 1.0f));
+	m_messageTimer = MESSAGE_TIME;
+
+	// ボスといっしょに、護衛のタンクをボスの前にならべる
+	for (int i = 0; i < BOSS_GUARD_NUM; i++)
+	{
+		SpawnBossGuard(i);
+	}
+	m_guardTimer = BOSS_GUARD_INTERVAL;
+}
+
+void Game::SpawnBossGuard(int slot)
+{
+	// 使っていないタンクを探す(全部出ていたら、今回は出さない)
+	Enemy* guard = nullptr;
+	for (Enemy* e : Enemy::GetList())
+	{
+		if (e->IsActive() == false && e->GetEnemyType() == Enemy::enTank)
+		{
+			guard = e;
+			break;
+		}
+	}
+	if (guard == nullptr)
+	{
+		return;
+	}
+
+	// ボスの、ふだんの位置(左右に動く真ん中)。SpawnBoss の位置と合わせる
+	const Vector3 bossPos(-2000.0f, 0.0f, 0.0f);
+
+	// ボスからプレイヤーへの向き(水平)と、その横の向き
+	Vector3 toPlayer = player->GetPosition() - bossPos;
+	toPlayer.y = 0.0f;
+	if (toPlayer.Length() < 1.0f)
+	{
+		toPlayer = Vector3(1.0f, 0.0f, 0.0f);
+	}
+	toPlayer.Normalize();
+	Vector3 side(-toPlayer.z, 0.0f, toPlayer.x);
+
+	// ボスの少し前に、横にならべる(真ん中が slot = 中央)。少しだけばらつかせる
+	std::uniform_real_distribution<float> jitter(-80.0f, 80.0f);
+	float sideOffset = ((float)slot - (float)(BOSS_GUARD_NUM - 1) * 0.5f) * BOSS_GUARD_SPACING + jitter(m_rand);
+	Vector3 pos = bossPos + toPlayer * (BOSS_GUARD_DISTANCE + jitter(m_rand)) + side * sideOffset;
+	if (pos.x > -800.0f)
+	{
+		pos.x = -800.0f;   // 崖の上には出さない(谷の中にとどめる)
+	}
+	pos.y = -900.0f;   // ボスと同じくらいに上がってくるよう、浅い所から出す
+
+	// プレイヤーとボスを結ぶ線のあたり(ボスの体の下半分をかくす高さ)
+	std::uniform_real_distribution<float> heightDist(250.0f, 330.0f);
+	guard->Activate(pos, heightDist(m_rand), player->GetPosition());
+	guard->SetGuard(true);
+}
+
+int Game::CountBossGuards() const
+{
+	int num = 0;
+	for (Enemy* e : Enemy::GetList())
+	{
+		if (e->IsAlive() && e->IsGuard())
+		{
+			num++;
+		}
+	}
+	return num;
+}
+
+void Game::UpdateBossGuards(float deltaTime)
+{
+	if (m_isBossSpawned == false || m_boss == nullptr)
+	{
+		return;
+	}
+
+	// ボスを倒したら、護衛は上に逃げていく
+	if (m_boss->IsAlive() == false)
+	{
+		for (Enemy* e : Enemy::GetList())
+		{
+			if (e->IsGuard())
+			{
+				e->StopGuard();
+			}
+		}
+		return;
+	}
+
+	// 護衛が倒されて減っていたら、少しずつ補充する
+	m_guardTimer -= deltaTime;
+	if (m_guardTimer <= 0.0f)
+	{
+		m_guardTimer = BOSS_GUARD_INTERVAL;
+		if (CountBossGuards() < BOSS_GUARD_NUM)
+		{
+			std::uniform_int_distribution<int> slotDist(0, BOSS_GUARD_NUM - 1);
+			SpawnBossGuard(slotDist(m_rand));
+		}
+	}
+}
+
+
+void Game::SpawnEnemy(float startY)
+{
+	std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+
+	// 種類の出やすさ(数字が大きいほど出やすい)
+	//  能力付与がいつも一番出やすい。難易度が上がるほど、スピードとタンクが増える
+	//                     ノーマル スピード タンク 能力付与
+	const float easy[] = { 30.0f,   15.0f,   10.0f, 45.0f };   // 難易度 0.0
+	const float hard[] = { 20.0f,   25.0f,   20.0f, 35.0f };   // 難易度 1.0
+	float weights[Enemy::NORMAL_TYPE_NUM];
+	for (int i = 0; i < Enemy::NORMAL_TYPE_NUM; i++)
+	{
+		weights[i] = easy[i] + (hard[i] - easy[i]) * m_difficulty;
+	}
+	std::discrete_distribution<int> typeDist(weights, weights + Enemy::NORMAL_TYPE_NUM);
+	Enemy::EnemyType type = (Enemy::EnemyType)typeDist(m_rand);
+
+	// 崖のふちは x = -250。それより谷側(-X)の範囲から出す
+	//  ※数値は Game/MapGen/gen_stage.py の EDGE_X などと合わせる
+	const float minX = -3200.0f;
+	const float maxX = -700.0f;
+	const float halfZ = 1800.0f;
+
+	Vector3 pos;
+	pos.x = minX + unit(m_rand) * (maxX - minX);
+	pos.z = (unit(m_rand) * 2.0f - 1.0f) * halfZ;
+	pos.y = startY;
+
+	// 上がってくる高さ
+	//  プレイヤーの目の高さは y=80 くらい。凧の黄色い部分の中心は 凧の位置+65(×大きさ) なので、
+	//  0〜300 にすると「目線くらい 〜 少し見上げる」高さになる
+	const float minTargetY = 0.0f;
+	const float maxTargetY = 300.0f;
+	float targetY = minTargetY + unit(m_rand) * (maxTargetY - minTargetY);
+
+	// 使っていない凧を探す(決めた種類が全部出ていたら、別の種類)
+	Enemy* enemy = nullptr;
+	for (Enemy* e : Enemy::GetList())
+	{
+		if (e->IsActive() == false && e->GetEnemyType() == type)
+		{
+			enemy = e;
+			break;
+		}
+	}
+	if (enemy == nullptr)
+	{
+		for (Enemy* e : Enemy::GetList())
+		{
+			if (e->IsActive() == false && e->IsBoss() == false)   // ボスはここでは出さない
+			{
+				enemy = e;
+				break;
+			}
+		}
+	}
+	if (enemy == nullptr)
+	{
+		return;   // 全部出ている(次の補充の時にまた探す)
+	}
+	enemy->Activate(pos, targetY, player->GetPosition());
 }
 
 void Game::Render(RenderContext& rc)
 {
-	
+	m_timerFont.Draw(rc);
+
+	if (m_boss != nullptr && m_boss->IsAlive())
+	{
+		m_bossHpFont.Draw(rc);
+	}
+	if (m_messageTimer > 0.0f)
+	{
+		m_messageFont.Draw(rc);
+	}
 }
+
+
+
+void Game::EndGame()
+{
+	// マウスを自由に戻す
+	GameInput::SetMouseLock(false);
+
+	// リザルトを出す(ポイントと撃破数は、リザルトが Enemy から読む)
+	NewGO<Result>(0, "result");
+
+	DeleteInGameObjects();
+}
+
+void Game::ReturnToTitle()
+{
+	// マウスを自由に戻す
+	GameInput::SetMouseLock(false);
+
+	NewGO<Title>(0, "title");
+
+	DeleteInGameObjects();
+}
+
+void Game::DeleteInGameObjects()
+{
+	// インゲームのオブジェクトを片づける
+	DeleteGO(player);
+	DeleteGO(gameCamera);
+	DeleteGO(m_skyCube);
+
+	MainMap* mainMap = FindGO<MainMap>("mainMap");
+	if (mainMap != nullptr) { DeleteGO(mainMap); }
+
+	Reticle* reticle = FindGO<Reticle>("reticle");
+	if (reticle != nullptr) { DeleteGO(reticle); }
+
+	TrajectoryLine* trajectoryLine = FindGO<TrajectoryLine>("trajectoryLine");
+	if (trajectoryLine != nullptr) { DeleteGO(trajectoryLine); }
+
+	// 敵は、リストをコピーして消す(消す時にリストが変わるため)
+	std::vector<Enemy*> enemies = Enemy::GetList();
+	for (Enemy* enemy : enemies)
+	{
+		DeleteGO(enemy);
+	}
+
+	DeleteGO(this);   // 自分(インゲーム)も消す
+}
+

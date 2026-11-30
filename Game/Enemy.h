@@ -1,0 +1,184 @@
+﻿#pragma once
+
+#include "k2EnginePreCompile.h"
+#include <vector>
+
+
+class Enemy : public IGameObject
+{
+public:
+    // エネミーの種類
+    enum EnemyType
+    {
+        enNormal,   // ノーマル(HP1、その場でふわふわ)
+        enSpeed,    // スピード(HP1、左右に往復)
+        enTank,     // タンク(HP3、HPバー付き)
+        enSpecial,  // 能力付与(倒すとフラグが立つ)
+        enBoss,     // ボス(最後に1体だけ出てくる。HPが多く、逃げない)
+        enTypeNum   // 種類の数(配列の大きさに使う)
+    };
+
+    // ふつうの凧の種類の数(ボスは入らない)
+    static constexpr int NORMAL_TYPE_NUM = 4;
+
+    Enemy();
+    ~Enemy();
+
+    bool Start();
+    void Update();
+    void Render(RenderContext& rc);
+    
+
+    // NewGOの直後に1回だけ呼ぶ(種類ごとのHPや大きさもここで決まる)
+    void SetEnemyType(EnemyType type);
+    EnemyType GetEnemyType() const { return m_type; }
+
+    // ---- 使い回し(オブジェクトプール) ----
+    //  ラグ対策: 凧はロード中にまとめて作っておき、出す時は Activate で使い回す。
+    //  (NewGO/DeleteGO のたびにモデルを読み込む・消すと重いため)
+    //  position = 出てくる位置, riseTargetY = ここまで上がってきて浮かぶ, faceTarget = この位置のほうを向く
+    void Activate(const Vector3& position, float riseTargetY, const Vector3& faceTarget);
+    bool IsActive() const { return m_isActive; }
+
+    // 逃げられた数(上まで逃げた凧の数)
+    static int GetEscapedCount() { return s_escapedCount; }
+    static void ResetEscapedCount() { s_escapedCount = 0; }
+
+    // 指定した位置のほうを向く(水平方向)
+    void FaceTo(const Vector3& target)
+    {
+        float dx = target.x - m_position.x;
+        float dz = target.z - m_position.z;
+        if (fabsf(dx) < 0.001f && fabsf(dz) < 0.001f)
+        {
+            return;
+        }
+        m_facingYawRad = atan2f(-dz, dx);
+    }
+
+    const Vector3& GetPosition() const { return m_position; }
+    float GetHitRadius() const { return m_hitRadius; }
+    bool IsHit(const Vector3& point, float radius) const;   
+    bool IsAlive() const { return m_isActive && m_state == enAlive; }
+
+    // ダメージを受ける
+    void Damage(int damage);
+
+    // 全エネミーのリスト(弾の当たり判定で使う)
+    static std::vector<Enemy*>& GetList() { return s_enemyList; }
+
+    // 能力付与タイプを倒したらtrueになるフラグ
+    static bool HasAbilityFlag() { return s_abilityFlag; }
+    static void ResetAbilityFlag() { s_abilityFlag = false; }
+
+
+    // 倒したエネミーの数を取得
+    static int GetDefeatedCount();
+
+    // 撃破数をリセット(ポイント、種類ごとの数、ボスの記録も消す)
+    static void ResetDefeatedCount();
+
+    // 種類ごとの撃破数
+    static int GetDefeatedCount(EnemyType type) { return s_defeatedCountByType[type]; }
+
+    // 合計ポイント
+    static int GetScore() { return s_score; }
+
+    // 倒した時のポイントと、種類の名前
+    static int GetPoint(EnemyType type);
+    static const wchar_t* GetTypeName(EnemyType type);
+
+    // ---- 難易度 ----
+    //  0.0 = 一番やさしい(始まった時) 〜 1.0 = 一番むずかしい(ボスが出る時)
+    //  Activate した時の値で、上がる速さ・浮かぶ時間・動きの速さが決まる
+    static void SetDifficulty(float level) { s_difficulty = level; }
+    static float GetDifficulty() { return s_difficulty; }
+
+    // ---- ボスの護衛(ボスの前に出て、邪魔をする凧) ----
+    //  Activate の後に SetGuard(true) にする。護衛の間は逃げない
+    //  StopGuard() で護衛をやめると、もう浮かぶ時間が過ぎているので、すぐ上に逃げていく
+    void SetGuard(bool isGuard) { m_isGuard = isGuard; }
+    void StopGuard() { m_isGuard = false; }
+    bool IsGuard() const { return m_isGuard; }
+
+    // ---- ボス ----
+    bool IsBoss() const { return m_type == enBoss; }
+    int GetHp() const { return m_hp; }
+    int GetMaxHp() const { return m_maxHp; }
+    static bool IsBossDefeated() { return s_bossDefeated; }
+
+private:
+    enum EnemyState
+    {
+        enAlive,    // 飛んでいる
+        enFalling   // 撃たれて落ちている
+    };
+
+    // 飛んでいる間の段階
+    enum FlyPhase
+    {
+        enRising,   // 崖下から上がってくる
+        enHovering, // 決まった高さでふわふわ
+        enEscaping  // 上に逃げていく
+    };
+
+    void Deactivate();          // しまう(次に使い回せる状態にする)
+    void Move();                // 生きている間の動き
+    void Fall(float deltaTime); // 落下
+  
+
+private:
+    ModelRender m_modelRender;
+    FontRender  m_hpFont;       // HPバー(文字で表示)
+
+
+   
+
+    EnemyType  m_type = enNormal;
+    EnemyState m_state = enAlive;
+    bool       m_isActive = false;   // 出ているか(falseの間は動かず、表示もしない)
+    bool       m_isGuard = false;    // ボスの護衛か
+    float      m_scale = 1.0f;
+
+    Vector3 m_position;
+    Vector3 m_basePosition;     // 動きの中心位置
+    Quaternion m_rotation;
+
+    int   m_hp = 1;
+    int   m_maxHp = 1;
+    float m_hitRadius = 80.0f;  // 弾との当たり判定の大きさ
+    Vector3 m_bodyOffset = Vector3::Zero;   // 黄色い部分の中心(凧の原点からのずれ)
+    Vector3 m_bodyHalf = Vector3::Zero;   // 黄色い部分の大きさの半分(横, 縦, 厚み)
+    float m_timer = 0.0f;
+    
+    // 落下用
+    float m_fallSpeed = 0.0f;
+    float m_fallTimer = 0.0f;
+    float m_spinAngle = 0.0f;
+
+    // 上がってくる動き用
+    FlyPhase m_phase = enRising;
+    float m_riseTargetY = 200.0f;  // ここまで上がる
+    float m_riseSpeed = 200.0f;    // 上がる速さ(cm/秒)。種類ごとの基本の値
+    float m_curRiseSpeed = 200.0f; // 今回の上がる速さ(難易度をかけた値)
+    float m_hoverTime = 12.0f;     // 今回の浮かぶ時間(難易度で短くなる)
+    float m_moveSpeedScale = 1.0f; // 今回の動きの速さの倍率(難易度で速くなる)
+    float m_hoverTimer = 0.0f;     // 浮かんでいる時間
+    static constexpr float HOVER_TIME = 12.0f;     // この秒数浮かんだら逃げる
+    static constexpr float ESCAPE_SPEED = 300.0f;  // 逃げる速さ
+    static constexpr float ESCAPE_Y = 3000.0f;     // ここまで逃げたら消える
+
+    static std::vector<Enemy*> s_enemyList;
+    static int s_escapedCount;
+    static bool s_abilityFlag;
+
+    // 倒したエネミーの数
+    static int s_defeatedCount;
+    static int s_defeatedCountByType[enTypeNum];   // 種類ごとの撃破数
+    static int s_score;                            // 合計ポイント
+
+    static float s_difficulty;    // 難易度(0.0〜1.0)
+    static bool  s_bossDefeated;  // ボスを倒したか
+
+    float m_facingYawRad = 3.14159265f; // 向き(初期は今までと同じY軸180度)
+};

@@ -1,7 +1,50 @@
-#include "stdafx.h"
+﻿#include "stdafx.h"
 #include "GameCamera.h"
 #include "Player.h"
 #include "Game.h"
+#include "Input.h"
+#include "GameSettings.h"
+
+// マウスの標準の感度(1ピクセル動かした時に回る角度・度)。設定画面の「マウス感度」を掛ける
+static const float MOUSE_SENSITIVITY = 0.12f;
+// 右スティックの標準の感度(いっぱいに倒した時、1フレームで回る角度・度)。設定画面の「パッド感度」を掛ける
+static const float PAD_SENSITIVITY_YAW = 6.0f;
+static const float PAD_SENSITIVITY_PITCH = 5.0f;
+
+
+
+// スティックの入力を整える
+//  deadZone : この傾き以下は無視する(0.0〜1.0)
+//  curve    : 1.0 = そのまま、2.0 = 小さい傾きほどゆっくり
+static void AdjustStick(float& x, float& y, float deadZone, float curve)
+{
+	// 傾きの強さ
+	float mag = sqrtf(x * x + y * y);
+
+	// デッドゾーンの中なら、入力なし
+	if (mag < deadZone)
+	{
+		x = 0.0f;
+		y = 0.0f;
+		return;
+	}
+	if (mag > 1.0f)
+	{
+		mag = 1.0f;
+	}
+
+	// デッドゾーンの外を、0.0〜1.0に直す
+	float t = (mag - deadZone) / (1.0f - deadZone);
+
+	// 傾きに応じた速さにする
+	float speed = powf(t, curve);
+
+	// 向きはそのまま、強さだけ変える
+	float len = sqrtf(x * x + y * y);
+	x = x / len * speed;
+	y = y / len * speed;
+}
+
 
 GameCamera::GameCamera()
 {
@@ -16,21 +59,29 @@ GameCamera::~GameCamera()
 bool GameCamera::Start()
 {
 	//注視点から視点までのベクトルを設定。
-	m_toCameraPos.Set(0.0f, 1.0f, 1.0f);
+	m_toCameraPos.Set(1.0f, 0.0f, 0.0f);
+
+
 	//プレイヤーのインスタンスを探す。
 	m_player = FindGO<Player>("player");
 
 	//カメラのニアクリップとファークリップを設定する。
-	g_camera3D->SetNear(1.0f);
-	g_camera3D->SetFar(10000.0f);
+	g_camera3D->SetNear(10.0f);
+	g_camera3D->SetFar(30000.0f);
 
 	return true;
 }
 void GameCamera::Update()
 {
+	// 設定画面が開いている間は、視点を動かさない
+	if (GameSettings::IsMenuOpen())
+	{
+		return;
+	}
+
 	//カメラを更新。
 	//注視点を計算する。
-	Vector3 target = m_player->position;
+	Vector3 target = m_player->GetPosition();
 	//プレイヤの足元からちょっと上を注視点とする。
 	target.y += 80.0f;
 
@@ -38,15 +89,31 @@ void GameCamera::Update()
 	//パッドの入力を使ってカメラを回す。
 	float x = g_pad[0]->GetRStickXF();
 	float y = g_pad[0]->GetRStickYF();
+	AdjustStick(x, y, 0.35f, 4.0f);
+
+	//スティックとマウスの回す角度(度)を合わせる。
+	//マウスは下に動かすとプラスなので、上下は符号を逆にする。
+	Vector2 mouse = GameInput::GetMouseDelta();
+	float mouseSens = MOUSE_SENSITIVITY * GameSettings::GetMouseSensitivity();
+	float padSens = GameSettings::GetPadSensitivity();
+	float yawDeg = PAD_SENSITIVITY_YAW * padSens * x + mouse.x * mouseSens;     //左右感度
+	float pitchDeg = PAD_SENSITIVITY_PITCH * padSens * y - mouse.y * mouseSens; //上下感度
+
+	//ADS中(ズーム中)は、視点がゆっくり動くようにする(遠くを狙いやすく)
+	const float ADS_SENSITIVITY_RATE = 0.5f;
+	float sens = 1.0f + (ADS_SENSITIVITY_RATE - 1.0f) * m_player->GetAdsRate();
+	yawDeg *= sens;
+	pitchDeg *= sens;
+
 	//Y軸周りの回転
 	Quaternion qRot;
-	qRot.SetRotationDeg(Vector3::AxisY, 5.3f * x);
+	qRot.SetRotationDeg(Vector3::AxisY, yawDeg);
 	qRot.Apply(m_toCameraPos);
 	//X軸周りの回転。
 	Vector3 axisX;
 	axisX.Cross(Vector3::AxisY, m_toCameraPos);
 	axisX.Normalize();
-	qRot.SetRotationDeg(axisX, 2.3f * y);
+	qRot.SetRotationDeg(axisX, pitchDeg);
 	qRot.Apply(m_toCameraPos);
 	//カメラの回転の上限をチェックする。
 	//注視点から視点までのベクトルを正規化する。
@@ -54,11 +121,11 @@ void GameCamera::Update()
 	//大きさが１になるということは、ベクトルから強さがなくなり、方向のみの情報となるということ。
 	Vector3 toPosDir = m_toCameraPos;
 	toPosDir.Normalize();
-	if (toPosDir.y < -0.9f) {
+	if (toPosDir.y < -0.99f) {
 		//カメラが上向きすぎ。
 		m_toCameraPos = toCameraPosOld;
 	}
-	else if (toPosDir.y > 0.9f) {
+	else if (toPosDir.y > 0.99f) {
 		//カメラが下向きすぎ。
 		m_toCameraPos = toCameraPosOld;
 	}
