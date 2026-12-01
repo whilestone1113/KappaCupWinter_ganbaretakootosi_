@@ -73,11 +73,10 @@ bool GameCamera::Start()
 }
 void GameCamera::Update()
 {
-	// 設定画面が開いている間は、視点を動かさない
-	if (GameSettings::IsMenuOpen())
-	{
-		return;
-	}
+	// 設定画面が開いている間と、スタート待ち(カウントダウン中)は、マウスやスティックで視点を動かさない
+	//  ※ここで return すると、カメラが一度も置かれずに最初の向き(崖のほう)にならないので、
+	//    入力だけ無視して、カメラは毎フレーム置く
+	const bool isStopped = GameSettings::IsGameStopped();
 
 	//カメラを更新。
 	//注視点を計算する。
@@ -98,6 +97,11 @@ void GameCamera::Update()
 	float padSens = GameSettings::GetPadSensitivity();
 	float yawDeg = PAD_SENSITIVITY_YAW * padSens * x + mouse.x * mouseSens;     //左右感度
 	float pitchDeg = PAD_SENSITIVITY_PITCH * padSens * y - mouse.y * mouseSens; //上下感度
+	if (isStopped)
+	{
+		yawDeg = 0.0f;
+		pitchDeg = 0.0f;
+	}
 
 	//ADS中(ズーム中)は、視点がゆっくり動くようにする(遠くを狙いやすく)
 	const float ADS_SENSITIVITY_RATE = 0.5f;

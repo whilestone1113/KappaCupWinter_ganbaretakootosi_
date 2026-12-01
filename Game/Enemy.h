@@ -163,6 +163,7 @@ private:
     float m_curRiseSpeed = 200.0f; // 今回の上がる速さ(難易度をかけた値)
     float m_hoverTime = 12.0f;     // 今回の浮かぶ時間(難易度で短くなる)
     float m_moveSpeedScale = 1.0f; // 今回の動きの速さの倍率(難易度で速くなる)
+    float m_kiteSpeedRate = 1.0f;  // タイトルでえらんだ難易度の倍率(難しい = 2.0)
     float m_hoverTimer = 0.0f;     // 浮かんでいる時間
     static constexpr float HOVER_TIME = 12.0f;     // この秒数浮かんだら逃げる
     static constexpr float ESCAPE_SPEED = 300.0f;  // 逃げる速さ

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "gameObject/IGameObject.h"
 
@@ -23,6 +23,20 @@ private:
     // 屋台(真ん中がプレイヤーの「凧落とし」屋)
     ModelRender m_yataiRender;
     PhysicsStaticObject m_yataiPhysics;
+
+    // 広場の後ろの道の入口をふさぐ見えない壁(当たり判定だけ。描かない)
+    ModelRender m_roadWallModel;
+    PhysicsStaticObject m_roadWallPhysics;
+
+    // 雲海(崖下の雲)  ※板は Game/MapGen/gen_cloudsea.py、模様は Assets/shader/cloudSea.fx
+    //  シェーダーに送る値(cloudSea.fx の CloudSeaCb と同じならび)
+    struct CloudSeaParam
+    {
+        Vector4 param;       // x = 時間(秒)
+        Vector4 cameraPos;   // xyz = カメラの位置
+    };
+    ModelRender   m_cloudSeaRender;
+    CloudSeaParam m_cloudSeaParam;
 
 
 };

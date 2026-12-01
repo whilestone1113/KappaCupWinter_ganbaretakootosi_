@@ -43,4 +43,26 @@ namespace GameSettings
     // 設定画面が開いているか(開いている間はゲームを止める)
     bool IsMenuOpen();
     void SetMenuOpen(bool open);
+
+    // ロード画面でスタートを押すのを待っているか(待っている間はゲームを止める)
+    bool IsWaitingStart();
+    void SetWaitingStart(bool wait);
+
+    // ゲームを止めるか(設定画面が開いている、またはスタート待ち)
+    bool IsGameStopped();
+
+    // ---- 難易度(タイトル画面でえらぶ。ファイルには保存しない) ----
+    enum EnDifficulty
+    {
+        enDifficultyEasy,   // かんたん(もとのまま)
+        enDifficultyHard,   // 難しい(凧の動きが2倍、クリアに必要な点数が多い)
+    };
+    constexpr int   CLEAR_SCORE_EASY = 1700;       // かんたん: この点数以上でクリア
+    constexpr int   CLEAR_SCORE_HARD = 2500;       // 難しい  : この点数以上でクリア
+    constexpr float HARD_KITE_SPEED_RATE = 2.0f;   // 難しい  : 凧の動きの速さの倍率
+
+    EnDifficulty GetDifficulty();
+    void SetDifficulty(EnDifficulty difficulty);
+    int   GetClearScore();       // クリアに必要な点数
+    float GetKiteSpeedRate();    // 凧の動きの速さの倍率(かんたん = 1.0)
 }

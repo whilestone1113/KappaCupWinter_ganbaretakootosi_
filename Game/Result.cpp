@@ -221,7 +221,7 @@ bool Result::Start()
 
     // ---- ハンコ ----
     //  クリア: 朱色で大きい「合格」 / クリアできなかった: 藍色で小さめの「不合格」
-    m_isClear = (score >= CLEAR_SCORE);
+    m_isClear = (score >= GameSettings::GetClearScore());   // かんたん 1700点 / 難しい 2500点
     if (m_isClear)
     {
         SetupText(m_stamp, L"合格", 640.0f, -170.0f, 4.3f, Vector4(0.86f, 0.08f, 0.06f, 0.88f), false);

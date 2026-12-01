@@ -11,6 +11,8 @@ namespace
     float s_mouseSensitivity = GameSettings::DEFAULT_MOUSE_SENSITIVITY;
     float s_padSensitivity = GameSettings::DEFAULT_PAD_SENSITIVITY;
     bool  s_isMenuOpen = false;
+    bool  s_isWaitingStart = false;
+    GameSettings::EnDifficulty s_difficulty = GameSettings::enDifficultyEasy;
 
     float Clamp(float v, float minV, float maxV)
     {
@@ -100,4 +102,14 @@ namespace GameSettings
 
     bool IsMenuOpen() { return s_isMenuOpen; }
     void SetMenuOpen(bool open) { s_isMenuOpen = open; }
+
+    bool IsWaitingStart() { return s_isWaitingStart; }
+    void SetWaitingStart(bool wait) { s_isWaitingStart = wait; }
+
+    bool IsGameStopped() { return s_isMenuOpen || s_isWaitingStart; }
+
+    EnDifficulty GetDifficulty() { return s_difficulty; }
+    void SetDifficulty(EnDifficulty difficulty) { s_difficulty = difficulty; }
+    int GetClearScore() { return (s_difficulty == enDifficultyHard) ? CLEAR_SCORE_HARD : CLEAR_SCORE_EASY; }
+    float GetKiteSpeedRate() { return (s_difficulty == enDifficultyHard) ? HARD_KITE_SPEED_RATE : 1.0f; }
 }

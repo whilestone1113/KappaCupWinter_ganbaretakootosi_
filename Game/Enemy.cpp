@@ -169,9 +169,11 @@ void Enemy::Activate(const Vector3& position, float riseTargetY, const Vector3& 
 
     // 今の難易度で、速さや浮かぶ時間を決める(ボスは難易度で変えない)
     float level = IsBoss() ? 0.0f : s_difficulty;
-    m_curRiseSpeed = m_riseSpeed * (1.0f + DIFF_RISE_SPEED_UP * level);
+    // タイトルで「難しい」をえらんだ時は、動き(上がる・ゆれる・逃げる速さ)が2倍。ボスも速くなる
+    m_kiteSpeedRate = GameSettings::GetKiteSpeedRate();
+    m_curRiseSpeed = m_riseSpeed * (1.0f + DIFF_RISE_SPEED_UP * level) * m_kiteSpeedRate;
     m_hoverTime = HOVER_TIME * (1.0f - DIFF_HOVER_TIME_DOWN * level);
-    m_moveSpeedScale = 1.0f + DIFF_MOVE_SPEED_UP * level;
+    m_moveSpeedScale = (1.0f + DIFF_MOVE_SPEED_UP * level) * m_kiteSpeedRate;
 }
 
 void Enemy::Deactivate()
@@ -225,8 +227,8 @@ void Enemy::Damage(int damage)
 
 void Enemy::Update()
 {
-    // 出ていない凧は何もしない。設定画面が開いている間も止める
-    if (m_isActive == false || GameSettings::IsMenuOpen())
+    // 出ていない凧は何もしない。設定画面が開いている間と、スタート待ちの間も止める
+    if (m_isActive == false || GameSettings::IsGameStopped())
     {
         return;
     }
@@ -261,7 +263,7 @@ void Enemy::Update()
 
         case enEscaping:
             // 上に逃げていく(逃げている途中も撃ち落とせる)
-            m_basePosition.y += ESCAPE_SPEED * deltaTime;
+            m_basePosition.y += ESCAPE_SPEED * m_kiteSpeedRate * deltaTime;
             if (m_basePosition.y >= ESCAPE_Y)
             {
                 s_escapedCount++;
@@ -331,9 +333,9 @@ void Enemy::Move()
         {
             Vector3 side(0.0f, 0.0f, 1.0f);
             m_rotation.Apply(side);
-            m_position += side * (sinf(m_hoverTimer * 0.5f) * 700.0f);
+            m_position += side * (sinf(m_hoverTimer * 0.5f * m_moveSpeedScale) * 700.0f);
         }
-        m_position.y += sinf(m_timer * 1.2f) * 60.0f;
+        m_position.y += sinf(m_timer * 1.2f * m_moveSpeedScale) * 60.0f;
         break;
     }
 

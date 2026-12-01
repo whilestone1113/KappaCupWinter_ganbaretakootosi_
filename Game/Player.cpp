@@ -182,8 +182,8 @@ void Player::UpdateRapidFire()
 
 void Player::Update()
 {
-	// 設定画面が開いている間は止める
-	if (GameSettings::IsMenuOpen())
+	// 設定画面が開いている間と、スタート待ちの間は止める
+	if (GameSettings::IsGameStopped())
 	{
 		return;
 	}

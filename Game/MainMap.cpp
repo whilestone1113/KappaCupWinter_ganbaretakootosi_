@@ -34,6 +34,35 @@ MainMap::MainMap()
 
 
 
+    // 広場の後ろの道は張りぼて。入口を見えない壁でふさぐ
+    //  (当たり判定を作るためだけにモデルを読む。Render では描かない)
+    m_roadWallModel.Init("Assets/modelData/road_wall.tkm");
+    m_roadWallModel.Update();
+    m_roadWallPhysics.CreateFromModel(
+        m_roadWallModel.GetModel(),
+        m_roadWallModel.GetModel().GetWorldMatrix()
+    );
+
+    // 雲海(崖下の雲)。当たり判定はなし(弾も凧も通りぬける)
+    {
+        ModelInitData initData;
+        initData.m_tkmFilePath = "Assets/modelData/cloudsea.tkm";
+        initData.m_fxFilePath = "Assets/shader/cloudSea.fx";
+        initData.m_vsEntryPointFunc = "VSMain";
+        initData.m_psEntryPointFunc = "PSMain";
+        initData.m_alphaBlendMode = AlphaBlendMode_Trans;   // 半透明
+        initData.m_isDepthWrite = false;                    // 後ろの雲や凧が消えないように、深度は書かない
+        initData.m_cullMode = D3D12_CULL_MODE_NONE;         // 下からも見えるように
+        initData.m_expandConstantBuffer = &m_cloudSeaParam;
+        initData.m_expandConstantBufferSize = sizeof(m_cloudSeaParam);
+        m_cloudSeaParam.param.Set(0.0f, 0.0f, 0.0f, 0.0f);
+        m_cloudSeaParam.cameraPos.Set(0.0f, 0.0f, 0.0f, 1.0f);
+
+        m_cloudSeaRender.SetShadowCasterFlag(false);       // 雲の影は落とさない
+        m_cloudSeaRender.InitForwardRendering(initData);
+        m_cloudSeaRender.Update();
+    }
+
     // 当たり判定確認
    /* PhysicsWorld::GetInstance()->EnableDrawDebugWireFrame();*/
 
@@ -48,6 +77,10 @@ MainMap::~MainMap()
 
 void MainMap::Update()
 {
+    // 雲海を流す(時間とカメラの位置をシェーダーに送る)
+    m_cloudSeaParam.param.x += g_gameTime->GetFrameDeltaTime();
+    Vector3 cameraPos = g_camera3D->GetPosition();
+    m_cloudSeaParam.cameraPos.Set(cameraPos.x, cameraPos.y, cameraPos.z, 1.0f);
 
 }
 
@@ -56,4 +89,5 @@ void MainMap::Render(RenderContext& rc)
 {
     m_modelRender.Draw(rc);
     m_yataiRender.Draw(rc);
+    m_cloudSeaRender.Draw(rc);
 }

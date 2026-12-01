@@ -7,6 +7,8 @@
 出力先: Game/Assets/modelData/
   stage.tkm  … 崖上の広場 + 崖 + 谷 + 周りを囲む山
   yatai.tkm  … 屋台3軒（真ん中がプレイヤーの「凧落とし」屋）
+               + 広場の後ろの道の飾り(鳥居・提灯)
+  road_wall.tkm … 道の入口の見えない壁(当たり判定だけに使う。描かない)
   st_*.dds   … 上で使うテクスチャ（看板・紅白幕・提灯など）
 
 座標はゲーム内座標(Y が上)で作って、書き出す時に 3ds Max 座標(Z が上)へ直す。
@@ -37,6 +39,18 @@ MOUNTAIN_H = 5200.0      # 谷底から山頂までの高さ
 SNOW_Y = 2600.0          # これより高い所は雪
 GRASS_MAX_Y = 600.0      # 草が生えるのはこの高さまで(それより上の山は岩)
 WORLD = 12000.0          # 地形の端(スカイの半径20000の内側に収める)
+
+# 広場の後ろ(+X側)の山に切りこんだ道(張りぼて。入口は見えない壁でふさぐ)
+#  広場の奥のふち(PLATEAU_BACK_X)から +X へまっすぐ進み、途中から右(+Z)へ曲がって山の中に消える
+ROAD_HALF_W = 230.0         # 道のはばの半分
+ROAD_SHOULDER = 300.0       # 道のわきの、山の斜面になるまでのはば
+ROAD_SLOPE = 0.05           # 道の上り坂(1cm進むと何cm上がるか)
+ROAD_CURVE_START = 2600.0   # ここから曲がりはじめる(x)
+ROAD_CURVE_END = 5200.0     # ここで曲がりおわる(x)
+ROAD_CURVE_Z = 1600.0       # 曲がって横にずれる量(+Z)
+ROAD_END_X = 6200.0         # 道がここで山にうもれて終わる(x)
+ROAD_WALL_X = PLATEAU_BACK_X + 40.0    # 見えない壁の位置(x)
+ROAD_WALL_HEIGHT = 1000.0              # 見えない壁の高さ
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +148,32 @@ def make_textures():
     im = Image.fromarray(np.stack([a, a, np.clip(a.astype(int) + 8, 0, 255).astype(np.uint8)], -1), "RGB")
     save_dds(im, "st_snow.dds")
 
+    # 道(土 + 小石 + まん中が少し明るい、ふまれた所)
+    size = 512
+    base = rng.normal(0, 10, (size, size))
+    yy = np.arange(size)[:, None] * np.ones((1, size))
+    trod = np.exp(-((yy - size / 2) / (size * 0.22)) ** 2) * 18      # まん中ほど明るい
+    r = np.clip(138 + base + trod, 0, 255)
+    g = np.clip(112 + base * 0.9 + trod, 0, 255)
+    b = np.clip(80 + base * 0.8 + trod * 0.8, 0, 255)
+    im = Image.fromarray(np.stack([r, g, b], -1).astype(np.uint8), "RGB")
+    d = ImageDraw.Draw(im)
+    for _ in range(900):
+        x, y = rng.integers(0, size, 2)
+        s = int(rng.integers(2, 6))
+        c = int(rng.integers(95, 175))
+        d.ellipse([x, y, x + s, y + s], fill=(c, c - 8, c - 18))
+    save_dds(im, "st_road.dds")
+
+    # 朱色(鳥居)と、墨色(鳥居の上の笠木)
+    a = rng.integers(-8, 8, (64, 64))
+    im = Image.fromarray(np.stack([np.clip(205 + a, 0, 255), np.clip(58 + a, 0, 255),
+                                   np.clip(38 + a, 0, 255)], -1).astype(np.uint8), "RGB")
+    save_dds(im, "st_shu.dds")
+    im = Image.fromarray(np.stack([np.clip(38 + a, 0, 255), np.clip(34 + a, 0, 255),
+                                   np.clip(34 + a, 0, 255)], -1).astype(np.uint8), "RGB")
+    save_dds(im, "st_sumi.dds")
+
 
 # ---------------------------------------------------------------------------
 # tkm 書き出し
@@ -211,6 +251,24 @@ def fbm(x, z, seed=0):
     return v / total
 
 
+def road_center_z(x):
+    """道のまん中の z(途中から右へ曲がる)"""
+    return ROAD_CURVE_Z * smoothstep(ROAD_CURVE_START, ROAD_CURVE_END, x)
+
+
+def road_y(x):
+    """道の高さ(広場の奥から、ゆるい上り坂)"""
+    return np.maximum(0.0, x - PLATEAU_BACK_X) * ROAD_SLOPE
+
+
+def road_cut(x, z):
+    """道の切り通しの強さ。1.0 = 道の上、0.0 = もとの山"""
+    off = np.abs(z - road_center_z(x))
+    side = 1.0 - smoothstep(ROAD_HALF_W, ROAD_HALF_W + ROAD_SHOULDER, off)
+    end = 1.0 - smoothstep(ROAD_END_X - 800.0, ROAD_END_X, x)
+    return np.where(x > PLATEAU_BACK_X, side * end, 0.0)
+
+
 def height(x, z):
     cx, cz = BASIN_CENTER
     d = np.hypot(x - cx, (z - cz) * 0.9)
@@ -225,6 +283,9 @@ def height(x, z):
     wall = 450.0 + dist * 1.1 + fbm(x, z, 5.0) * 400.0 * np.clip(dist / 900.0, 0, 1)
     wall = np.minimum(wall, 4800.0 + fbm(x, z, 7.0) * 500.0)
     behind = np.where(dist <= 0.0, 0.0, np.maximum(wall, ring))
+    # 道の所だけ、山を道の高さまでけずる
+    cut = road_cut(x, z)
+    behind = behind + (road_y(x) - behind) * cut
     return np.where(x < EDGE_X, ring, behind)
 
 
@@ -244,10 +305,10 @@ def axis_lines(lo, hi, fine_lo, fine_hi, fine, coarse, extra):
 
 
 def build_stage():
-    GRASS, ROCK, SNOW, STONE = 0, 1, 2, 3
-    mesh = Mesh(["tex_grass.dds", "tex_rock.dds", "st_snow.dds", "tex_rock.dds"])
+    GRASS, ROCK, SNOW, STONE, ROAD = 0, 1, 2, 3, 4
+    mesh = Mesh(["tex_grass.dds", "tex_rock.dds", "st_snow.dds", "tex_rock.dds", "st_road.dds"])
 
-    xs = axis_lines(-WORLD, WORLD, -6500, 3500, 100, 300,
+    xs = axis_lines(-WORLD, WORLD, -6500, ROAD_END_X + 300, 100, 300,
                     [EDGE_X - 8, EDGE_X, PLATEAU_BACK_X, PLATEAU_BACK_X + 8])
     zs = axis_lines(-WORLD, WORLD, -5000, 5000, 100, 300,
                     [-PLATEAU_HALF_Z - 8, -PLATEAU_HALF_Z, PLATEAU_HALF_Z, PLATEAU_HALF_Z + 8])
@@ -269,6 +330,13 @@ def build_stage():
         n = np.cross(P[1] - P[0], P[2] - P[0])
         n = n / (np.linalg.norm(n) + 1e-9)
         avg_y = (P[0][1] + P[1][1] + P[2][1]) / 3
+        # 道の上(切り通しの底)は、土の道
+        cx_ = (P[0][0] + P[1][0] + P[2][0]) / 3
+        cz_ = (P[0][2] + P[1][2] + P[2][2]) / 3
+        if n[1] > 0.8 and road_cut(cx_, cz_) > 0.95:
+            ids = [mesh.add_vert(tuple(p), (p[2] / UVS, p[0] / UVS)) for p in P]
+            mesh.add_tri(ROAD, *ids)
+            return
         if n[1] > 0.6 and avg_y < GRASS_MAX_Y:
             mesh.add_tri(GRASS, grass_vert(*ia), grass_vert(*ib), grass_vert(*ic))
             return
@@ -368,11 +436,21 @@ def lantern(mesh, mat, cap, center, r, h, seg=10):
     box(mesh, cap, (cx - 1, cy + h / 2 + 5, cz - 1), (cx + 1, cy + h / 2 + 30, cz + 1))
 
 
+def build_road_wall():
+    """道の入口をふさぐ見えない壁(ゲームでは当たり判定だけに使い、描かない)
+    道 + わきの斜面まで、すき間なくふさぐ。"""
+    mesh = Mesh(["wood.dds"])
+    half = ROAD_HALF_W + ROAD_SHOULDER + 100.0
+    box(mesh, 0, (ROAD_WALL_X - 10, -50, -half), (ROAD_WALL_X + 10, ROAD_WALL_HEIGHT, half))
+    return mesh
+
+
 def build_yatai():
     mats = ["wood.dds", "st_kohaku.dds", "st_noren.dds", "st_chochin.dds",
             "st_stripe_red.dds", "st_stripe_blue.dds", "st_stripe_orange.dds",
-            "st_sign_tako.dds", "st_sign_yaki.dds", "st_sign_wata.dds"]
-    WOOD, KOHAKU, NOREN, CHOCHIN, S_RED, S_BLUE, S_ORANGE, G_TAKO, G_YAKI, G_WATA = range(len(mats))
+            "st_sign_tako.dds", "st_sign_yaki.dds", "st_sign_wata.dds",
+            "st_shu.dds", "st_sumi.dds"]
+    WOOD, KOHAKU, NOREN, CHOCHIN, S_RED, S_BLUE, S_ORANGE, G_TAKO, G_YAKI, G_WATA = range(10)
     mesh = Mesh(mats)
 
     def stall(zc, stripe, sign, half_w=210.0):
@@ -415,7 +493,38 @@ def build_yatai():
     stall(0.0, S_RED, G_TAKO)        # プレイヤーの屋台
     stall(-800.0, S_BLUE, G_YAKI)
     stall(800.0, S_ORANGE, G_WATA)
+
+    road_props(mesh, WOOD, CHOCHIN, mats.index("st_shu.dds"), mats.index("st_sumi.dds"))
     return mesh
+
+
+def road_props(mesh, WOOD, CHOCHIN, SHU, SUMI):
+    """広場の後ろの道の飾り(鳥居・提灯)"""
+    # ---- 鳥居(道をまたぐ) ----
+    tx = PLATEAU_BACK_X + 700.0
+    ty = float(road_y(tx))
+    tzc = float(road_center_z(tx))
+    pz = ROAD_HALF_W - 20.0
+    for s in (-1, 1):
+        box(mesh, SHU, (tx - 14, ty, tzc + s * pz - 14), (tx + 14, ty + 430, tzc + s * pz + 14), tile=None)
+        box(mesh, SUMI, (tx - 20, ty, tzc + s * pz - 20), (tx + 20, ty + 30, tzc + s * pz + 20), tile=None)  # 根元
+    box(mesh, SHU, (tx - 10, ty + 330, tzc - pz - 45), (tx + 10, ty + 355, tzc + pz + 45), tile=None)       # 貫
+    box(mesh, SHU, (tx - 18, ty + 405, tzc - pz - 80), (tx + 18, ty + 430, tzc + pz + 80), tile=None)       # 島木
+    box(mesh, SUMI, (tx - 24, ty + 430, tzc - pz - 100), (tx + 24, ty + 452, tzc + pz + 100), tile=None)    # 笠木
+    box(mesh, SHU, (tx - 8, ty + 355, tzc - 18), (tx + 8, ty + 405, tzc + 18), tile=None)                    # 額束
+
+    # ---- 提灯の柱(道の両わきに、山のほうまで続く) ----
+    x = PLATEAU_BACK_X + 350.0
+    while x < ROAD_END_X - 900.0:
+        y0 = float(road_y(x))
+        zc = float(road_center_z(x))
+        for s in (-1, 1):
+            pzz = zc + s * (ROAD_HALF_W - 15.0)
+            box(mesh, WOOD, (x - 6, y0, pzz - 6), (x + 6, y0 + 260, pzz + 6), tile=60)            # 柱
+            arm_end = pzz - s * 45.0
+            box(mesh, WOOD, (x - 3, y0 + 250, min(pzz, arm_end)), (x + 3, y0 + 256, max(pzz, arm_end)), tile=60)  # うで
+            lantern(mesh, CHOCHIN, WOOD, (x, y0 + 200, arm_end), 14, 34)
+        x += 420.0
 
 
 def main():
@@ -425,6 +534,7 @@ def main():
     write_tkm(os.path.join(OUT, "stage.tkm"), [stage], flat=False)
     yatai = build_yatai()
     write_tkm(os.path.join(OUT, "yatai.tkm"), [yatai], flat=True)
+    write_tkm(os.path.join(OUT, "road_wall.tkm"), [build_road_wall()], flat=True)
     print("stage verts", len(stage.verts), "tris", sum(len(t) for t in stage.tris))
     print("yatai verts", len(yatai.verts), "tris", sum(len(t) for t in yatai.tris))
     print("->", OUT)

@@ -122,9 +122,33 @@ bool Game::Start()
 	// ボスの文字(出す時に中身を入れる)
 	m_messageFont.SetPosition(Vector3(-200.0f, 150.0f, 0.0f));
 	m_messageFont.SetScale(2.0f);
-	m_bossHpFont.SetPosition(Vector3(-330.0f, 250.0f, 0.0f));
+	m_bossHpFont.SetPosition(Vector3(-BOSS_HP_BAR_WIDTH * 0.5f, BOSS_HP_BAR_Y + 65.0f, 0.0f));   // バーの左上
 	m_bossHpFont.SetScale(0.9f);
-	m_bossHpFont.SetColor(Vector4(1.0f, 0.4f, 0.3f, 1.0f));
+	m_bossHpFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+	m_bossHpFont.SetShadowParam(true, 2.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
+
+	// ボスのHPバー(白い画像を広げて、色を付ける)
+	//  黒いふち → 後ろ(暗い色) → 緑のゲージ の順に重ねて描く
+	const float frameW = BOSS_HP_BAR_WIDTH + BOSS_HP_BAR_EDGE * 2.0f;
+	const float frameH = BOSS_HP_BAR_HEIGHT + BOSS_HP_BAR_EDGE * 2.0f;
+	m_bossHpFrame.Init("Assets/sprite/white.DDS", frameW, frameH);
+	m_bossHpFrame.SetPivot(Vector2(0.5f, 0.5f));
+	m_bossHpFrame.SetPosition(Vector3(0.0f, BOSS_HP_BAR_Y, 0.0f));
+	m_bossHpFrame.SetMulColor(Vector4(0.0f, 0.0f, 0.0f, 1.0f));
+	m_bossHpFrame.Update();
+
+	m_bossHpBack.Init("Assets/sprite/white.DDS", BOSS_HP_BAR_WIDTH, BOSS_HP_BAR_HEIGHT);
+	m_bossHpBack.SetPivot(Vector2(0.5f, 0.5f));
+	m_bossHpBack.SetPosition(Vector3(0.0f, BOSS_HP_BAR_Y, 0.0f));
+	m_bossHpBack.SetMulColor(Vector4(0.12f, 0.16f, 0.13f, 1.0f));
+	m_bossHpBack.Update();
+
+	// ゲージは左はしを基準にして、横の大きさで長さを変える
+	m_bossHpGauge.Init("Assets/sprite/white.DDS", BOSS_HP_BAR_WIDTH, BOSS_HP_BAR_HEIGHT);
+	m_bossHpGauge.SetPivot(Vector2(0.0f, 0.5f));
+	m_bossHpGauge.SetPosition(Vector3(-BOSS_HP_BAR_WIDTH * 0.5f, BOSS_HP_BAR_Y, 0.0f));
+	m_bossHpGauge.SetMulColor(Vector4(0.25f, 0.85f, 0.30f, 1.0f));
+	m_bossHpGauge.Update();
 
 
 
@@ -141,8 +165,8 @@ void Game::Update()
 	 // 空はカメラについていく
 	 m_skyCube->SetPosition(g_camera3D->GetPosition());
 
-	 // 設定画面が開いている間は、ゲームを止める(時間も減らない)
-	 if (GameSettings::IsMenuOpen())
+	 // 設定画面が開いている間と、スタート待ちの間は、ゲームを止める(時間も減らない)
+	 if (GameSettings::IsGameStopped())
 	 {
 		 return;
 	 }
@@ -160,9 +184,9 @@ void Game::Update()
 	 //////////時間制限コード/////////////////////
 
 	 // 制限時間を減らす
-	 //  ・ロード画面が出ている間は減らさない(読み込みの数秒で時間が減らないように)
+	 //  ・ロード画面〜カウントダウンの間は、上の IsGameStopped() で止まるので減らない
 	 //  ・ウィンドウを動かした時などに1フレームが長くなっても、0.1秒までしか減らさない
-	 if (m_isTimeUp == false && isLoading == false)
+	 if (m_isTimeUp == false)
 	 {
 		 float deltaTime = g_gameTime->GetFrameDeltaTime();
 		 if (deltaTime > 0.1f)
@@ -272,24 +296,24 @@ void Game::UpdateBoss(float deltaTime)
 
 	UpdateBossGuards(deltaTime);
 
-	// ボスのHPバー
-	//  例) BOSS [################........]  25/40
+	// ボスのHPバー(黒いふちの、緑のゲージ)
 	if (m_boss != nullptr && m_boss->IsAlive())
 	{
-		const int BAR_LENGTH = 24;
 		int hp = m_boss->GetHp();
 		int maxHp = m_boss->GetMaxHp();
-		int filled = (hp * BAR_LENGTH + maxHp - 1) / maxHp;   // 少しでも残っていれば1マスは出す
+		float rate = (maxHp > 0) ? (float)hp / (float)maxHp : 0.0f;
 
-		wchar_t bar[BAR_LENGTH + 1];
-		for (int i = 0; i < BAR_LENGTH; i++)
+		// ゲージは、本当のHPに少しずつ近づける(すっと減って見える)
+		m_bossHpRate += (rate - m_bossHpRate) * 0.2f;
+		if (fabsf(rate - m_bossHpRate) < 0.001f)
 		{
-			bar[i] = (i < filled) ? L'#' : L'.';
+			m_bossHpRate = rate;
 		}
-		bar[BAR_LENGTH] = L'\0';
+		m_bossHpGauge.SetScale(Vector3(m_bossHpRate, 1.0f, 1.0f));
+		m_bossHpGauge.Update();
 
-		wchar_t text[96];
-		swprintf_s(text, L"BOSS [%ls] %d/%d", bar, hp, maxHp);
+		wchar_t text[64];
+		swprintf_s(text, L"BOSS  %d/%d", hp, maxHp);
 		m_bossHpFont.SetText(text);
 	}
 }
@@ -483,6 +507,9 @@ void Game::Render(RenderContext& rc)
 
 	if (m_boss != nullptr && m_boss->IsAlive())
 	{
+		m_bossHpFrame.Draw(rc);
+		m_bossHpBack.Draw(rc);
+		m_bossHpGauge.Draw(rc);
 		m_bossHpFont.Draw(rc);
 	}
 	if (m_messageTimer > 0.0f)

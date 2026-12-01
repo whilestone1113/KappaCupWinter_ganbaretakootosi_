@@ -75,7 +75,16 @@ private:
     bool       m_wasBossDefeated = false;
     float      m_messageTimer = 0.0f;
     FontRender m_messageFont;          // 「BOSS 出現!」「BOSS 撃破!」
-    FontRender m_bossHpFont;           // ボスのHPバー
+    FontRender m_bossHpFont;           // ボスのHPの文字(BOSS 25/40)
+    // ボスのHPバー(黒いふちの、緑のゲージ)
+    static constexpr float BOSS_HP_BAR_WIDTH = 800.0f;   // ゲージの長さ
+    static constexpr float BOSS_HP_BAR_HEIGHT = 26.0f;   // ゲージの太さ
+    static constexpr float BOSS_HP_BAR_EDGE = 5.0f;      // 黒いふちの太さ
+    static constexpr float BOSS_HP_BAR_Y = 185.0f;       // ゲージの真ん中の高さ(画面の真ん中が0、上が+)
+    SpriteRender m_bossHpFrame;        // 黒いふち
+    SpriteRender m_bossHpBack;         // ゲージの後ろ(減った所)
+    SpriteRender m_bossHpGauge;        // 緑のゲージ
+    float      m_bossHpRate = 1.0f;    // 表示しているゲージの長さ(0.0〜1.0)。本当のHPに少しずつ近づける
 
     // ボスの護衛(ボスの前に出て、弾を邪魔するタンク)
     static constexpr int   BOSS_GUARD_NUM = 3;           // 護衛の数(ボスの前に横にならぶ)

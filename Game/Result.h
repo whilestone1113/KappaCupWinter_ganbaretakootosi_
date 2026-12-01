@@ -3,7 +3,7 @@
 
 // リザルト画面(背景は習字の半紙、文字は筆文字)
 //  上から1行ずつ「ドン!」と文字が出てきて、一番下に合計の得点が出る。
-//  そのあと、クリア(CLEAR_SCORE点以上)なら赤い「合格」のハンコが押される。
+//  そのあと、クリア(難易度で決まる点数以上。GameSettings::GetClearScore())なら赤い「合格」のハンコが押される。
 class Result : public IGameObject
 {
 public:
@@ -12,8 +12,6 @@ public:
     void Render(RenderContext& rc);
 
     // ポイントと撃破数は Enemy から読む(次のゲームを始めるまで残っている)
-
-    static constexpr int CLEAR_SCORE = 1700;   // この点数以上でクリア
 
 private:
     static constexpr int TYPE_NUM = 4;   // ふつうの凧の種類の数(Enemy::NORMAL_TYPE_NUM)

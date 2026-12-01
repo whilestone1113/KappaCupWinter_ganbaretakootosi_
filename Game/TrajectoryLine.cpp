@@ -87,8 +87,8 @@ TrajectoryLine::~TrajectoryLine()
 
 void TrajectoryLine::Update()
 {
-    // 設定画面が開いている間は、今の表示のまま止める
-    if (GameSettings::IsMenuOpen())
+    // 設定画面が開いている間と、スタート待ちの間は、今の表示のまま止める
+    if (GameSettings::IsGameStopped())
     {
         return;
     }
