@@ -1,4 +1,9 @@
 ﻿#pragma once
+
+// タイトル画面(リザルト画面のスコア票と同じ、習字の半紙 + 筆文字の見た目)
+//  ・背景は半紙(Assets/sprite/hanshi.DDS)
+//  ・文字は墨色の筆文字。えらんでいる難易度は朱色
+//  ・ゲーム名の横に、朱色のハンコ「冬」
 class Title : public IGameObject
 {
 public:
@@ -7,8 +12,14 @@ public:
 	void Render(RenderContext& rc);
 
 private:
-	FontRender m_titleFont;
-	FontRender m_guideFont;
+	SpriteRender m_background;        // 半紙
+	SpriteRender m_ruleLine;          // ゲーム名の下の、墨の線
+	SpriteRender m_stampFrame[4];     // ハンコのわく(上・下・左・右)
+
+	FontRender m_subTitleFont;        // 「がんばれ」
+	FontRender m_titleFont;           // 「凧落とし」
+	FontRender m_stampFont;           // ハンコの文字「冬」
+	FontRender m_guideFont;           // 「Aボタン / クリックで はじめる」(点滅)
 	FontRender m_settingsGuideFont;   // 「ESC / START : 設定」
 
 	// ---- 難易度えらび(かんたん / 難しい) ----
@@ -21,6 +32,5 @@ private:
 	bool m_prevLeft = false;          // 前のフレームで左を押していたか(押した瞬間を調べる用)
 	bool m_prevRight = false;
 
-
+	float m_timer = 0.0f;             // 案内の点滅用
 };
-

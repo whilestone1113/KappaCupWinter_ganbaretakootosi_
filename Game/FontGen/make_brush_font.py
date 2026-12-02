@@ -31,7 +31,7 @@ TEXTURE_WIDTH = 2048
 PADDING = 2
 
 # 文字を集めるソース
-SOURCE_FILES = ["Result.cpp", "Enemy.cpp"]
+SOURCE_FILES = ["Result.cpp", "Enemy.cpp", "Title.cpp", "Loading.cpp"]
 
 EXTRA_CHARS = "　、。！？・「」（）〜ー：＋－×＝点体撃破能力付与出現合格不結果得墜数押"
 
