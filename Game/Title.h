@@ -3,7 +3,7 @@
 // タイトル画面(リザルト画面のスコア票と同じ、習字の半紙 + 筆文字の見た目)
 //  ・背景は半紙(Assets/sprite/hanshi.DDS)
 //  ・文字は墨色の筆文字。えらんでいる難易度は朱色
-//  ・ゲーム名の横に、朱色のハンコ「冬」
+//  ・ゲーム名の横の朱色のハンコ「冬」は、今は出していない(Title::Render)
 class Title : public IGameObject
 {
 public:
@@ -31,6 +31,13 @@ private:
 	FontRender m_selectGuideFont;     // 「A D / 十字キー : 難易度をえらぶ」
 	bool m_prevLeft = false;          // 前のフレームで左を押していたか(押した瞬間を調べる用)
 	bool m_prevRight = false;
+
+	// ---- やめるボタン(右下) ----
+	void UpdateQuitHover();           // マウスが乗っているか調べる
+	void ApplyQuitLook();             // 乗っている時は目立たせる
+	void QuitGame();                  // ゲームを終わる
+	FontRender m_quitFont;            // 「やめる」
+	bool m_isQuitHover = false;       // マウスが乗っているか
 
 	float m_timer = 0.0f;             // 案内の点滅用
 };

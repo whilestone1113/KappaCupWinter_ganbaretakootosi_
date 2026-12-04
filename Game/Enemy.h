@@ -59,6 +59,8 @@ public:
     const Vector3& GetPosition() const { return m_position; }
     float GetHitRadius() const { return m_hitRadius; }
     bool IsHit(const Vector3& point, float radius) const;   
+    // start → end の線が、黄色い部分(薄い箱)を通るか(予測線が凧の後ろに隠れるかを調べる)
+    bool IsCrossLine(const Vector3& start, const Vector3& end) const;
     bool IsAlive() const { return m_isActive && m_state == enAlive; }
 
     // ダメージを受ける

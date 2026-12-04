@@ -52,6 +52,12 @@ ROAD_END_X = 6200.0         # 道がここで山にうもれて終わる(x)
 ROAD_WALL_X = PLATEAU_BACK_X + 40.0    # 見えない壁の位置(x)
 ROAD_WALL_HEIGHT = 1000.0              # 見えない壁の高さ
 
+# プレイヤーの屋台(凧落とし屋)の置き場所
+#  広場の右(+Z)がわの、まん中あたり。カウンター(お客さん側)は広場のまん中(-Z)を向く
+#  ★動かしたら、Player.cpp の最初の位置と、GameCamera.cpp の最初の向きも合わせる
+YATAI_CENTER_X = 690.0      # 屋台のまん中(x)
+YATAI_CENTER_Z = 950.0      # 屋台のまん中(z)
+
 
 # ---------------------------------------------------------------------------
 # テクスチャ(非圧縮 BGRA + ミップマップの DDS)
@@ -208,7 +214,17 @@ class Mesh:
         self.add_tri(mat, i0, i2, i3)
 
 
+def drop_unused_materials(m):
+    """三角形が1つもないマテリアルを取りのぞく。
+    (エンジンはマテリアルごとにインデックスバッファを作るが、大きさ0だと作れずに落ちるため)"""
+    used = [i for i, tl in enumerate(m.tris) if len(tl) > 0]
+    m.materials = [m.materials[i] for i in used]
+    m.tris = [m.tris[i] for i in used]
+
+
 def write_tkm(path, meshes, flat):
+    for m in meshes:
+        drop_unused_materials(m)
     with open(path, "wb") as f:
         f.write(struct.pack("<BBH", 100, 1 if flat else 0, len(meshes)))
         for m in meshes:
@@ -490,12 +506,33 @@ def build_yatai():
             lz = zc - half_w * 0.75 + k * (half_w * 1.5 / 3)
             lantern(mesh, CHOCHIN, WOOD, (fx - 30, 215, lz), 14, 34)
 
-    stall(0.0, S_RED, G_TAKO)        # プレイヤーの屋台
-    stall(-800.0, S_BLUE, G_YAKI)
-    stall(800.0, S_ORANGE, G_WATA)
+    # プレイヤーの屋台(凧落とし屋)だけを置く
+    #  stall() は「崖のふちで谷(-X)を向く」形で作るので、別のメッシュで作ってから
+    #  回して(カウンターが -Z を向くように)、YATAI_CENTER へ動かす
+    #  (前は崖のふちに たこ焼き(z=-800)・凧落とし(z=0)・わたあめ(z=800) の3軒を並べていた)
+    whole = mesh
+    mesh = Mesh(mats)
+    stall(0.0, S_RED, G_TAKO)
+    local_cx = ((EDGE_X + 35) + 150.0) * 0.5     # 屋台の前(fx)と後ろ(bx)のまん中
+    merge_rotated(whole, mesh, local_cx, YATAI_CENTER_X, YATAI_CENTER_Z)
+    mesh = whole
 
     road_props(mesh, WOOD, CHOCHIN, mats.index("st_shu.dds"), mats.index("st_sumi.dds"))
+    mountain_lanterns(mesh, WOOD, CHOCHIN)
     return mesh
+
+
+def merge_rotated(dst, src, local_cx, cx, cz):
+    """src の屋台を Y軸で回して dst に足す。
+    もとの前(-X、谷側)が -Z を向くように回し、まん中を (cx, cz) に置く。
+      回し方: もとの (x, z) → (-z, x)   (+X → +Z、+Z → -X)"""
+    base = len(dst.verts)
+    for (gx, gy, gz, u, v) in src.verts:
+        lx = gx - local_cx
+        dst.verts.append((cx - gz, gy, cz + lx, u, v))
+    for m, tl in enumerate(src.tris):
+        for (a, b, c) in tl:
+            dst.tris[m].append((a + base, b + base, c + base))
 
 
 def road_props(mesh, WOOD, CHOCHIN, SHU, SUMI):
@@ -525,6 +562,53 @@ def road_props(mesh, WOOD, CHOCHIN, SHU, SUMI):
             box(mesh, WOOD, (x - 3, y0 + 250, min(pzz, arm_end)), (x + 3, y0 + 256, max(pzz, arm_end)), tile=60)  # うで
             lantern(mesh, CHOCHIN, WOOD, (x, y0 + 200, arm_end), 14, 34)
         x += 420.0
+
+
+# 背景の山(谷の向こう)の提灯
+#  谷のまん中(BASIN_CENTER)から見て、この向き(度。180 = -X = 谷の正面奥)に、
+#  山のふもとから上へ、くねくねと提灯の列をのぼらせる。
+#  遠くからでも見えるように、屋台の提灯より大きく作る。
+MOUNTAIN_LANTERN_PATHS = [110.0, 140.0, 165.0, 195.0, 222.0, 250.0]
+MOUNTAIN_LANTERN_D = (BASIN_FLOOR_R + 300.0, MOUNTAIN_R - 700.0)   # 谷のまん中からのきょり(始め, 終わり)
+MOUNTAIN_LANTERN_STEP = 260.0    # 提灯の間かく(山の上を進むきょり)
+MOUNTAIN_LANTERN_R = 55.0        # 提灯の半径
+MOUNTAIN_LANTERN_H = 135.0       # 提灯の高さ
+
+
+def mountain_lanterns(mesh, WOOD, CHOCHIN):
+    """背景の山に、ふもとから上へ続く提灯の列を立てる"""
+    cx, cz = BASIN_CENTER
+    r, h = MOUNTAIN_LANTERN_R, MOUNTAIN_LANTERN_H
+    post_h = h + 260.0
+    count = 0
+    for k, deg in enumerate(MOUNTAIN_LANTERN_PATHS):
+        d = MOUNTAIN_LANTERN_D[0]
+        while d < MOUNTAIN_LANTERN_D[1]:
+            # 山道っぽく、左右にくねらせる
+            a = math.radians(deg + 7.0 * math.sin(d / 700.0 + k * 1.9))
+            x = cx + math.cos(a) * d
+            z = cz + math.sin(a) * d / 0.9
+            y = float(height(np.array(x), np.array(z)))
+            # 坂の下(谷のまん中)の向き。うでと提灯はこっちに出す(山にめりこまないように)
+            dx, dz = cx - x, cz - z
+            L = math.hypot(dx, dz)
+            dx, dz = dx / L, dz / L
+            # 柱(ななめの地面にうまらないよう、少し下から立てる)
+            box(mesh, WOOD, (x - 9, y - 60, z - 9), (x + 9, y + post_h, z + 9), tile=60)
+            # うで(柱の上から、坂の下へ)
+            arm = 75.0
+            ax, az = x + dx * arm, z + dz * arm
+            arm_y = y + post_h - 8
+            obox(mesh, WOOD, ((x + ax) / 2, arm_y, (z + az) / 2),
+                 ((dx, 0, dz), (0, 1, 0), (-dz, 0, dx)), (arm / 2, 5, 5), tile=60)
+            # 提灯(うでの先からつるす。ひもの上の端 = うで)
+            lantern(mesh, CHOCHIN, WOOD, (ax, arm_y - 30 - h / 2, az), r, h, seg=12)
+            count += 1
+            # 坂が急なほど、進むきょりをへらす(坂の上の間かくがそろうように)
+            y2 = float(height(np.array(cx + math.cos(a) * (d + 50)), np.array(cz + math.sin(a) * (d + 50) / 0.9)))
+            slope = abs(y2 - y) / 50.0
+            d += MOUNTAIN_LANTERN_STEP / math.sqrt(1.0 + slope * slope)
+    print("mountain lanterns", count)
 
 
 def main():

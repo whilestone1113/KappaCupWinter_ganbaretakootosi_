@@ -55,6 +55,8 @@ namespace nsK2EngineLow {
 			L"Assets/font/myfile.spritefont",
 			cpuHandle,
 			gpuHandle);
+		// Missing glyph -> draw "?" instead of throwing (abort).
+		m_spriteFont[enFontType_Default]->SetDefaultCharacter(L'?');
 
 		// 筆文字フォント(ファイルがあれば読み込む)。
 		const wchar_t* brushFontPath = L"Assets/font/brush.spritefont";

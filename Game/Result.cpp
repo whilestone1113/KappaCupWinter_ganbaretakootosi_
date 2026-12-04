@@ -18,6 +18,8 @@ namespace
     // ---- 画像 ----
     const char* HANSHI_TEXTURE = "Assets/sprite/hanshi.DDS";   // 半紙(SpriteGen/make_hanshi.py で作る)
     const char* WHITE_TEXTURE = "Assets/sprite/white.DDS";     // ハンコのわく用
+    // 賞状の飾りわく(SpriteGen/make_certificate_frame.py で作る。まん中はすけている)
+    const char* CERTIFICATE_FRAME_TEXTURE = "Assets/sprite/certificate_frame.DDS";
 
     // ---- 色 ----
     const Vector4 INK_COLOR(0.07f, 0.07f, 0.09f, 1.0f);        // 墨
@@ -44,6 +46,35 @@ namespace
     const float STAMP_FRAME_PAD_X = 30.0f;     // 文字とわくのすき間(横)
     const float STAMP_FRAME_PAD_Y = 26.0f;     // 文字とわくのすき間(縦)
     const float STAMP_FRAME_THICK = 14.0f;     // わくの太さ
+
+    // ---- 称号(得点が高い順に調べて、最初に当てはまったもの) ----
+    //  ★称号の文字を変えたら、FontGen/make_brush_font.py を実行する(筆文字に漢字を入れるため)
+    struct RankInfo
+    {
+        int            minScore;   // この点数以上
+        const wchar_t* text;
+        Vector4        color;      // 文字の色
+        Vector4        edgeColor;  // 文字のふち
+    };
+    const RankInfo RANKS[] = {
+        { 10000, L"称号　神業", Vector4(0.85f, 0.62f, 0.08f, 1.0f), Vector4(0.45f, 0.30f, 0.02f, 1.0f) },   // 金色
+        {  9000, L"称号　極意", Vector4(0.50f, 0.18f, 0.66f, 1.0f), Vector4(0.25f, 0.06f, 0.36f, 1.0f) },   // 紫
+        {  7000, L"称号　匠",   Vector4(0.12f, 0.55f, 0.22f, 1.0f), Vector4(0.03f, 0.28f, 0.09f, 1.0f) },   // 緑
+    };
+    // ---- 賞状(この点数以上で、スコア票を賞状っぽくする) ----
+    const int   CERTIFICATE_SCORE = 9000;
+    const float CERTIFICATE_FADE_TIME = 0.6f;   // 飾りわくがふわっと出るまでの時間
+
+    // ハンコの位置(文字のまん中)
+    //  ★動かしたら、賞状の飾り(右下)にかからないか確かめる
+    //    (SpriteGen/make_certificate_frame.py の STAMP_X を同じ値にして --preview で見られる)
+    //  前は x = 640。賞状の右下の飾りにかからないように、少し左にした
+    const float STAMP_X = 590.0f;
+    const float STAMP_Y = -170.0f;
+
+    const float RANK_DELAY = 0.6f;         // ハンコから、称号まで
+    const float RANK_POP_TIME = 0.2f;
+    const float RANK_START_SCALE = 3.0f;   // 称号は、大きい所からドンと出る
 
     // ドン!の音(登録した番号。Title.cpp で登録している)
     //  ★専用の音を作ったら、Title.cpp で登録して、この番号を変える
@@ -146,6 +177,24 @@ void Result::UpdateStampFrame(float scaleRate, float alpha, const Vector2& shake
     }
 }
 
+void Result::SetupCertificateFrame()
+{
+    // 画面いっぱいに広げる(まん中はすけているので、半紙が見える)
+    m_certificateFrame.Init(CERTIFICATE_FRAME_TEXTURE, (float)UI_SPACE_WIDTH, (float)UI_SPACE_HEIGHT);
+    m_certificateFrame.SetPivot(Vector2(0.5f, 0.5f));
+    m_certificateFrame.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, 0.0f));
+    m_certificateFrame.Update();
+}
+
+void Result::UpdateCertificateFrame(const Vector2& shake)
+{
+    // 画面に来てから、ふわっと出てくる。半紙といっしょにゆれる
+    const float alpha = Clamp01(m_timer / CERTIFICATE_FADE_TIME);
+    m_certificateFrame.SetPosition(Vector3(shake.x, shake.y, 0.0f));
+    m_certificateFrame.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, alpha));
+    m_certificateFrame.Update();
+}
+
 void Result::PlayDonSound(float volume)
 {
     SoundSource* se = NewGO<SoundSource>(0);
@@ -163,8 +212,18 @@ bool Result::Start()
 
     wchar_t text[64];
 
+    int score = Enemy::GetScore();
+
+    // ---- 賞状にするか(得点が高い時) ----
+    m_isCertificate = (score >= CERTIFICATE_SCORE);
+    if (m_isCertificate)
+    {
+        SetupCertificateFrame();
+    }
+
     // ---- 上から順番に並べる ----
-    SetupText(m_pops[enPopTitle], L"結果", 0.0f, 360.0f, 3.1f, INK_COLOR, false);
+    //  賞状の時は、見出しを「賞状」にする
+    SetupText(m_pops[enPopTitle], m_isCertificate ? L"賞状" : L"結果", 0.0f, 360.0f, 3.1f, INK_COLOR, false);
 
     // 種類ごとの内訳
     //  例) ノーマル　 3体 x 100点 =   300点
@@ -203,7 +262,6 @@ bool Result::Start()
 
     // 合計の得点(一番下に大きく)
     //  右にハンコが押されるので、少し左に寄せる(5けたでもハンコと重ならない位置)
-    int score = Enemy::GetScore();
     swprintf_s(text, L"得点　%d点", score);
     SetupText(m_pops[enPopScore], text, -90.0f, -195.0f, 2.7f, INK_COLOR, false);
 
@@ -224,12 +282,12 @@ bool Result::Start()
     m_isClear = (score >= GameSettings::GetClearScore());   // かんたん 1700点 / 難しい 2500点
     if (m_isClear)
     {
-        SetupText(m_stamp, L"合格", 640.0f, -170.0f, 4.3f, Vector4(0.86f, 0.08f, 0.06f, 0.88f), false);
+        SetupText(m_stamp, L"合格", STAMP_X, STAMP_Y, 4.3f, Vector4(0.86f, 0.08f, 0.06f, 0.88f), false);
         m_stampEdgeColor = Vector4(0.62f, 0.02f, 0.02f, 0.88f);
     }
     else
     {
-        SetupText(m_stamp, L"不合格", 640.0f, -170.0f, 2.9f, Vector4(0.20f, 0.30f, 0.62f, 0.82f), false);
+        SetupText(m_stamp, L"不合格", STAMP_X, STAMP_Y, 2.9f, Vector4(0.20f, 0.30f, 0.62f, 0.82f), false);
         m_stampEdgeColor = Vector4(0.10f, 0.16f, 0.42f, 0.82f);
     }
     m_stamp.rotation = -0.25f;   // ななめに押したように
@@ -246,9 +304,28 @@ bool Result::Start()
     m_stampFrame[2].Init(WHITE_TEXTURE, STAMP_FRAME_THICK, frameH);   // 左
     m_stampFrame[3].Init(WHITE_TEXTURE, STAMP_FRAME_THICK, frameH);   // 右
 
+    // ---- 称号(得点の下) ----
+    m_rankTime = m_stampTime + STAMP_POP_TIME + RANK_DELAY;
+    for (const RankInfo& rank : RANKS)
+    {
+        if (score >= rank.minScore)
+        {
+            SetupText(m_rank, rank.text, -90.0f, -305.0f, 1.6f, rank.color, false);
+            m_rankEdgeColor = rank.edgeColor;
+            m_rank.appearTime = m_rankTime;
+            m_hasRank = true;
+            break;
+        }
+    }
+
     // ---- 案内 ----
     SetupText(m_guide, L"Aボタン / クリックで タイトルへ", 0.0f, -380.0f, 1.05f, GUIDE_COLOR, false);
     m_guideTime = m_stampTime + STAMP_POP_TIME + GUIDE_DELAY;
+    if (m_hasRank)
+    {
+        // 称号がある時は、称号が出てから案内を出す
+        m_guideTime = m_rankTime + RANK_POP_TIME + GUIDE_DELAY;
+    }
     m_guide.appearTime = m_guideTime;
 
     return true;
@@ -273,6 +350,7 @@ void Result::Update()
             m_timer = m_guideTime;
             m_nextSoundIndex = enPopNum;   // 飛ばした分の音は鳴らさない
             m_isStampSoundPlayed = true;
+            m_isRankSoundPlayed = true;
             isInput = false;               // 同じ押した瞬間で、タイトルへ行かないように
         }
         else
@@ -302,6 +380,11 @@ void Result::Update()
     {
         PlayDonSound(1.0f);
         m_isStampSoundPlayed = true;
+    }
+    if (m_hasRank && m_isRankSoundPlayed == false && m_timer >= m_rankTime + RANK_POP_TIME)
+    {
+        PlayDonSound(1.0f);
+        m_isRankSoundPlayed = true;
     }
 
     // ---- ゆれ ----
@@ -333,6 +416,12 @@ void Result::Update()
     m_background.SetPosition(Vector3(shake.x, shake.y, 0.0f));
     m_background.Update();
 
+    // 賞状の飾りわくも、半紙といっしょにゆらす
+    if (m_isCertificate)
+    {
+        UpdateCertificateFrame(shake);
+    }
+
     // ---- 文字の大きさ・色・位置 ----
     for (int i = 0; i < enPopNum; i++)
     {
@@ -345,6 +434,14 @@ void Result::Update()
         float p = Clamp01((m_timer - m_stampTime) / STAMP_POP_TIME);
         m_stamp.font.SetShadowParam(true, 3.0f, Premultiply(m_stampEdgeColor, p));
         UpdateStampFrame(rate, p, shake);
+    }
+
+    // 称号(文字とふち)
+    if (m_hasRank)
+    {
+        UpdatePop(m_rank, RANK_POP_TIME, RANK_START_SCALE, shake);
+        float p = Clamp01((m_timer - m_rankTime) / RANK_POP_TIME);
+        m_rank.font.SetShadowParam(true, 2.5f, Premultiply(m_rankEdgeColor, p));
     }
 
     // 案内は、ふわっと出て点滅する
@@ -361,6 +458,12 @@ void Result::Render(RenderContext& rc)
     // 一番うしろに半紙
     m_background.Draw(rc);
 
+    // 賞状の飾りわく
+    if (m_isCertificate)
+    {
+        m_certificateFrame.Draw(rc);
+    }
+
     // 出てくる時間になったものだけ描く
     for (auto& pop : m_pops)
     {
@@ -376,6 +479,10 @@ void Result::Render(RenderContext& rc)
             frame.Draw(rc);
         }
         m_stamp.font.Draw(rc);
+    }
+    if (m_hasRank && m_timer >= m_rank.appearTime)
+    {
+        m_rank.font.Draw(rc);
     }
     if (m_timer >= m_guide.appearTime)
     {

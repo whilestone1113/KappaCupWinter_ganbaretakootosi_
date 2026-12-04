@@ -12,6 +12,7 @@ namespace
     float s_padSensitivity = GameSettings::DEFAULT_PAD_SENSITIVITY;
     bool  s_isMenuOpen = false;
     bool  s_isWaitingStart = false;
+    bool  s_isFreeWalk = false;
     GameSettings::EnDifficulty s_difficulty = GameSettings::enDifficultyEasy;
 
     float Clamp(float v, float minV, float maxV)
@@ -105,6 +106,9 @@ namespace GameSettings
 
     bool IsWaitingStart() { return s_isWaitingStart; }
     void SetWaitingStart(bool wait) { s_isWaitingStart = wait; }
+
+    bool IsFreeWalk() { return s_isFreeWalk && s_isMenuOpen == false; }
+    void SetFreeWalk(bool walk) { s_isFreeWalk = walk; }
 
     bool IsGameStopped() { return s_isMenuOpen || s_isWaitingStart; }
 

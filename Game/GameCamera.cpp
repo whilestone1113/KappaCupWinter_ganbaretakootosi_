@@ -59,7 +59,9 @@ GameCamera::~GameCamera()
 bool GameCamera::Start()
 {
 	//注視点から視点までのベクトルを設定。
-	m_toCameraPos.Set(1.0f, 0.0f, 0.0f);
+	//  最初は店の外から、屋台(+Z)を向く(店主に話しかけてから、崖の前へ移動する)
+	//  崖の前では、谷(-X)を向く: (1, 0, 0)(Shopkeeper が移動の時に向きを変える)
+	m_toCameraPos.Set(0.0f, 0.0f, -1.0f);
 
 
 	//プレイヤーのインスタンスを探す。
@@ -76,7 +78,8 @@ void GameCamera::Update()
 	// 設定画面が開いている間と、スタート待ち(カウントダウン中)は、マウスやスティックで視点を動かさない
 	//  ※ここで return すると、カメラが一度も置かれずに最初の向き(崖のほう)にならないので、
 	//    入力だけ無視して、カメラは毎フレーム置く
-	const bool isStopped = GameSettings::IsGameStopped();
+	//  (スタート前に店の外を歩いている間は、視点を動かせる)
+	const bool isStopped = GameSettings::IsGameStopped() && GameSettings::IsFreeWalk() == false;
 
 	//カメラを更新。
 	//注視点を計算する。
@@ -142,4 +145,7 @@ void GameCamera::Update()
 
 	//カメラの更新。
 	g_camera3D->Update();
+
+	//カメラを動かした後で、プレイヤーが弾を撃つ(予測線と同じ向きで飛ぶように)
+	m_player->UpdateAfterCamera();
 }

@@ -48,6 +48,11 @@ namespace GameSettings
     bool IsWaitingStart();
     void SetWaitingStart(bool wait);
 
+    // スタート前に、店の外を歩いているか(店主に話しかける前)
+    //  ゲームは止めたまま(凧も時間も動かない)で、プレイヤーの移動と視点だけ動かせる
+    bool IsFreeWalk();
+    void SetFreeWalk(bool walk);
+
     // ゲームを止めるか(設定画面が開いている、またはスタート待ち)
     bool IsGameStopped();
 

@@ -20,6 +20,22 @@ namespace
     // 色(R, G, B, 透明度)
     const Vector4 COLOR_NORMAL(1.0f, 1.0f, 1.0f, 0.75f);   // ふつう: 白
     const Vector4 COLOR_HIT_ENEMY(1.0f, 0.25f, 0.2f, 0.9f); // 凧に当たる: 赤
+    const Vector4 COLOR_BEHIND(0.45f, 0.45f, 0.45f, 0.55f);  // 凧の後ろに隠れている所: 灰色
+
+    // カメラから見て、pos が凧の後ろに隠れているか
+    //  (カメラから pos までの線が、どれかの凧を通っていたら隠れている)
+    bool IsBehindEnemy(const Vector3& pos)
+    {
+        const Vector3& cameraPos = g_camera3D->GetPosition();
+        for (Enemy* enemy : Enemy::GetList())
+        {
+            if (enemy->IsAlive() && enemy->IsCrossLine(cameraPos, pos))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     // 弾がすり抜ける物(弾の当たり判定・プレイヤー)を無視するレイ判定
     struct TrajectoryRayCallback : public btCollisionWorld::ClosestRayResultCallback
@@ -183,7 +199,8 @@ void TrajectoryLine::Update()
         SpriteRender& dot = m_dots[m_dotCount];
         if (PlaceSprite(dot, points[i], 1.0f))
         {
-            dot.SetMulColor(color);
+            // 手前の凧の後ろを通っている所は、灰色にする
+            dot.SetMulColor(IsBehindEnemy(points[i]) ? COLOR_BEHIND : color);
             dot.Update();
             m_dotCount++;
         }
@@ -194,7 +211,9 @@ void TrajectoryLine::Update()
     {
         if (PlaceSprite(m_endMark, endPos, 1.0f))
         {
-            m_endMark.SetMulColor(color);
+            // 凧に当たる時の着弾マークは、その凧の表面にあるので灰色にしない
+            bool behind = (hitEnemy == false) && IsBehindEnemy(endPos);
+            m_endMark.SetMulColor(behind ? COLOR_BEHIND : color);
             m_endMark.Update();
             m_showEndMark = true;
         }

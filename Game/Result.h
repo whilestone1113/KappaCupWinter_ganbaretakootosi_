@@ -4,6 +4,8 @@
 // リザルト画面(背景は習字の半紙、文字は筆文字)
 //  上から1行ずつ「ドン!」と文字が出てきて、一番下に合計の得点が出る。
 //  そのあと、クリア(難易度で決まる点数以上。GameSettings::GetClearScore())なら赤い「合格」のハンコが押される。
+//  さらに得点が高い時は、得点の下に称号が出る(神業 / 極意 / 匠)。
+//  9000点以上の時は、賞状っぽい見た目になる(朱色の線と梅・水引の飾りわく + 見出しが「賞状」)。
 class Result : public IGameObject
 {
 public:
@@ -57,6 +59,21 @@ private:
     SpriteRender m_stampFrame[4];  // ハンコのわく(上・下・左・右)
     Vector2 m_stampFrameHalf;      // わくの大きさの半分(出終わった時)
     PopText m_guide;               // 「Aボタン / クリックでタイトルへ」
+
+    // ---- 賞状(得点が高い時だけ) ----
+    void SetupCertificateFrame();                      // 飾りわくを作る
+    void UpdateCertificateFrame(const Vector2& shake); // 飾りわくを動かす(ゆれ・ふわっと出る)
+    bool m_isCertificate = false;                      // 賞状にするか
+    //  飾りわく(朱色の線のわく + 梅・水引・のし)の画像。半紙の上に重ねる
+    //  ※画像は SpriteGen/make_certificate_frame.py で作る
+    SpriteRender m_certificateFrame;
+
+    // 称号(得点が高い時だけ。ハンコの後に出る)
+    PopText m_rank;
+    Vector4 m_rankEdgeColor;       // 称号の文字のふち(文字を太く、読みやすくする)
+    bool  m_hasRank = false;       // 称号があるか
+    float m_rankTime = 0.0f;       // 称号が出る時間
+    bool  m_isRankSoundPlayed = false;
 
     bool  m_isClear = false;
     float m_timer = 0.0f;      // 画面に来てからの時間

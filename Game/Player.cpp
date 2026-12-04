@@ -19,6 +19,21 @@ namespace
 	const float SWING_YAW_DEG = -25.0f;    // 面を真ん中のほうへ向ける角度
 	// 振り切るまでの割合(残りの時間でゆっくり構えに戻る)
 	const float SWING_HIT_RATE = 0.3f;
+
+	// ゲームをする所(崖のふちの前。谷(-X)を向く)
+	//  (屋台のカウンターの中 (690, 5, 852.5) だと不自然なので、前と同じ崖の前にした)
+	const Vector3 PLAY_POS(-130.0f, 5.0f, 0.0f);
+	// スタート前に立っている所(店の外。カウンターの前。店主に話しかけやすいように)
+	//  ※屋台の位置は Game/MapGen/gen_stage.py の YATAI_CENTER_X / YATAI_CENTER_Z
+	const Vector3 INTRO_START_POS(690.0f, 5.0f, 520.0f);
+}
+
+void Player::WarpToPlayPosition()
+{
+	position = PLAY_POS;
+	moveSpeed = Vector3::Zero;
+	characterController.SetPosition(position);
+	m_modelRender.SetPosition(position);
 }
 
 float Player::GetSwingRate() const
@@ -86,12 +101,17 @@ Player::Player()
 
 	//position = { -1420.0f, 55.0f, 800.0f };
 	// 屋台(凧落とし屋)のカウンターの後ろ。最初は谷のほう(-X)を向いている
-	position = { -130.0f, 5.0f, 0.0f };
+	//position = { -130.0f, 5.0f, 0.0f };   // 前の屋台(崖のふち)のカウンターの後ろ
+	// 屋台(凧落とし屋)のカウンターの後ろ。屋台は広場の右(+Z)がわにあり、広場のまん中(-Z)を向いている
+	//  ※屋台の位置は Game/MapGen/gen_stage.py の YATAI_CENTER_X / YATAI_CENTER_Z
+	//position = { 690.0f, 5.0f, 852.5f };
+	// スタート前は店の外(カウンターの前)にいる。店主と話したら、崖の前へ移動する(WarpToPlayPosition)
+	position = INTRO_START_POS;
 
 
 
 	moveSpeed = Vector3::Zero;
-	checkpointPos = position;
+	checkpointPos = PLAY_POS;   // 落ちた時は崖の前に戻す
 
 	characterController.Init(25.0f, 75.0f, position);
 
@@ -113,10 +133,6 @@ Player::Player()
 	m_scorePopupFont.SetPosition(Vector3(600.0f, -320.0f, 0.0f));
 	m_scorePopupFont.SetText(L"");
 	m_swingTimer = SWING_TIME;   // 最初は振っていない
-
-	// 連射中の表示(ポイントの上)
-	m_rapidFireFont.SetPosition(Vector3(600.0f, -260.0f, 0.0f));
-	m_rapidFireFont.SetColor(Vector4(1.0f, 0.85f, 0.2f, 1.0f));
 
 	// 弾をロード中に全部作っておく(撃つたびに作ると重くてカクつくため)
 	for (auto& ball : m_balls)
@@ -149,6 +165,16 @@ void Player::UpdateAds()
 
 	// 画角を狭くしてズーム(カメラの更新は GameCamera で行う)
 	float rate = 1.0f + (ADS_FOV_RATE - 1.0f) * m_adsRate;
+
+	// パワーアップした瞬間は、視界をグッと広げてから、なめらかに戻す
+	if (m_powerUpPunchTimer > 0.0f)
+	{
+		m_powerUpPunchTimer -= deltaTime;
+		if (m_powerUpPunchTimer < 0.0f) { m_powerUpPunchTimer = 0.0f; }
+		float a = m_powerUpPunchTimer / POWER_UP_PUNCH_TIME;   // 1.0 → 0.0
+		rate *= 1.0f + POWER_UP_PUNCH_RATE * a * a;
+	}
+
 	g_camera3D->SetViewAngle(m_defaultViewAngle * rate);
 }
 
@@ -161,6 +187,9 @@ void Player::UpdateRapidFire()
 	{
 		Enemy::ResetAbilityFlag();
 		m_rapidFireTimer = RAPID_FIRE_TIME;
+		// 視界をグッと広げる演出は、酔いやすいのでやめた(画面の演出は PowerUpEffect)
+		//  もう一度使いたい時は、下の行の // を消す
+		//m_powerUpPunchTimer = POWER_UP_PUNCH_TIME;
 
 		// クールタイム中なら、すぐ撃てるようにする
 		if (m_shotCooldown > RAPID_FIRE_INTERVAL)
@@ -173,17 +202,16 @@ void Player::UpdateRapidFire()
 	{
 		m_rapidFireTimer -= deltaTime;
 		if (m_rapidFireTimer < 0.0f) { m_rapidFireTimer = 0.0f; }
-
-		wchar_t text[32];
-		swprintf_s(text, L"RAPID %.1f", m_rapidFireTimer);
-		m_rapidFireFont.SetText(text);
 	}
 }
 
 void Player::Update()
 {
+	// スタート前に店の外を歩いている間は、歩くことだけできる(撃てない)
+	const bool isFreeWalk = GameSettings::IsFreeWalk();
+
 	// 設定画面が開いている間と、スタート待ちの間は止める
-	if (GameSettings::IsGameStopped())
+	if (GameSettings::IsGameStopped() && isFreeWalk == false)
 	{
 		return;
 	}
@@ -197,11 +225,14 @@ void Player::Update()
 	// ステート管理
 	ManageState();
 
-	// ADS
-	UpdateAds();
+	if (isFreeWalk == false)
+	{
+		// ADS
+		UpdateAds();
 
-	// 能力付与(連射)
-	UpdateRapidFire();
+		// 能力付与(連射)
+		UpdateRapidFire();
+	}
 
 	// 座標表示
 	/*wchar_t XYZtext[256];
@@ -276,7 +307,21 @@ void Player::Update()
 
 
 	//m_modelRender.SetPosition(modelPosition);
+	// 射撃と球の更新は、カメラを動かした後に行う(UpdateAfterCamera)
+}
+
+void Player::UpdateAfterCamera()
+{
+	// 設定画面が開いている間と、スタート待ちの間は止める
+	if (GameSettings::IsGameStopped())
+	{
+		return;
+	}
+
 	// 射撃（1回だけ）
+	//  ここで撃つと、このフレームで動かした後のカメラの向きで弾が飛ぶ。
+	//  (前は Update の中で撃っていたので、1フレーム前の向きで飛んでいた。
+	//   ADS中はズームしているので、そのずれが大きく見えて、ねらった所に飛ばなかった)
 	Shot();
 
 	// 球の更新(消えた球は、しまわれて次に使い回される)
@@ -511,10 +556,6 @@ void Player::Render(RenderContext& rc)
 	if (m_scorePopupTimer > 0.0f)
 	{
 		m_scorePopupFont.Draw(rc);
-	}
-	if (m_rapidFireTimer > 0.0f)
-	{
-		m_rapidFireFont.Draw(rc);
 	}
 
 	// 球の描画

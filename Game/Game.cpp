@@ -4,6 +4,8 @@
 #include "GameCamera.h"
 #include "MainMap.h"
 #include "Reticle.h"
+#include "PowerUpEffect.h"
+#include "Shopkeeper.h"
 #include "Enemy.h"
 #include "Result.h"
 #include "TrajectoryLine.h"
@@ -40,11 +42,18 @@ bool Game::Start()
 	//ゲームカメラのオブジェクトを作る。
 	gameCamera = NewGO<GameCamera>(0, "gamecamera");
 
-	// レティクルを作る
-	NewGO<Reticle>(2, "reticle");
+	// 十字のレティクルは出さない(ねらいは弾の予測線だけで見せる)
+	//  もう一度出したい時は、下の行の // を消す
+	//NewGO<Reticle>(2, "reticle");
 
 	// 弾の予測線を作る(カメラの後に更新するので優先度2)
 	NewGO<TrajectoryLine>(2, "trajectoryLine");
+
+	// 能力付与(連射)の演出とゲージ
+	NewGO<PowerUpEffect>(2, "powerUpEffect");
+
+	// 屋台の店主(スタート前に話しかける。会話の箱などを上に重ねて描くので優先度3)
+	NewGO<Shopkeeper>(3, "shopkeeper");
 
 	/////エネミー///////////////
 	//////////////////////////////
@@ -118,6 +127,10 @@ bool Game::Start()
 	m_timerFont.SetText(L"3:00");
 	m_timerFont.SetPosition(Vector3(-50.0f, 320.0f, 0.0f));   // 画面の上の真ん中あたり
 	m_timerFont.SetScale(1.5f);
+
+	// 操作説明のヒント(左下)
+	m_hint.Init(HINT_LEFT, HINT_TOP, HINT_SCALE);
+	m_hint.SetAlpha(HINT_ALPHA);
 
 	// ボスの文字(出す時に中身を入れる)
 	m_messageFont.SetPosition(Vector3(-200.0f, 150.0f, 0.0f));
@@ -504,6 +517,7 @@ void Game::SpawnEnemy(float startY)
 void Game::Render(RenderContext& rc)
 {
 	m_timerFont.Draw(rc);
+	m_hint.Draw(rc);
 
 	if (m_boss != nullptr && m_boss->IsAlive())
 	{
@@ -556,6 +570,12 @@ void Game::DeleteInGameObjects()
 
 	TrajectoryLine* trajectoryLine = FindGO<TrajectoryLine>("trajectoryLine");
 	if (trajectoryLine != nullptr) { DeleteGO(trajectoryLine); }
+
+	PowerUpEffect* powerUpEffect = FindGO<PowerUpEffect>("powerUpEffect");
+	if (powerUpEffect != nullptr) { DeleteGO(powerUpEffect); }
+
+	Shopkeeper* shopkeeper = FindGO<Shopkeeper>("shopkeeper");
+	if (shopkeeper != nullptr) { DeleteGO(shopkeeper); }
 
 	// 敵は、リストをコピーして消す(消す時にリストが変わるため)
 	std::vector<Enemy*> enemies = Enemy::GetList();

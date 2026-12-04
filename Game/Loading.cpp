@@ -1,16 +1,50 @@
 ﻿#include "stdafx.h"
 #include "Loading.h"
+#include "ControlHint.h"
 #include "Game.h"
+#include "Shopkeeper.h"
 #include "GameSettings.h"
 #include "Input.h"
 #include "sound/SoundSource.h"
 
 namespace
 {
-    const char* BACKGROUND_TEXTURE = "Assets/sprite/white.DDS";
+    // 背景の画像(凧の種類の紹介。元は「ロード画面 1920×1080@2x.png」)
+    const char* BACKGROUND_TEXTURE = "Assets/sprite/loading.DDS";
+    const char* BACKGROUND_WHITE = "Assets/sprite/white.DDS";   // ゲージ用
 
-    // 背景の色(R, G, B) 濃い紺色
-    const Vector3 BACKGROUND_COLOR(0.04f, 0.07f, 0.16f);
+    // ---- 画像のカードの下の、空いている所に並べる ----
+    //  カードの左はし・右はしに合わせる(画面の真ん中が 0,0。右と上がプラス)
+    const float AREA_LEFT = -870.0f;
+    const float AREA_RIGHT = 870.0f;
+
+    // 左下: 操作説明のヒント
+    const float HINT_TOP = -335.0f;      // 見出しの上はし
+    const float HINT_SCALE = 0.7f;
+
+    // 右下: NOW LOADING... / READY! と、ローディングのゲージ
+    const float STATUS_Y = -350.0f;      // 文字の上はし
+    const float STATUS_SCALE = 1.1f;
+    const float GAUGE_WIDTH = 560.0f;    // ゲージの長さ
+    const float GAUGE_HEIGHT = 16.0f;    // ゲージの太さ
+    const float GAUGE_EDGE = 3.0f;       // ふちの太さ
+    const float GAUGE_Y = -425.0f;       // ゲージの真ん中の高さ
+
+    // ゲージの色(ふちはカードのわくと同じ金色、中身は朱色)
+    const Vector3 GAUGE_EDGE_COLOR(0.85f, 0.65f, 0.25f);
+    const Vector3 GAUGE_BACK_COLOR(0.05f, 0.07f, 0.14f);
+    const Vector3 GAUGE_FILL_COLOR(0.82f, 0.2f, 0.15f);
+
+    // ゲージが目標に近づく速さ(1フレームで残りの何割進むか)
+    const float GAUGE_FOLLOW = 0.25f;
+
+    // ---- スタート案内(ロード画面が消えた後、ゲーム画面の上に出す) ----
+    const wchar_t* START_TEXT = L"PRESS A BUTTON / CLICK でスタート";
+    const float START_Y = -150.0f;       // 文字の上はし(真ん中の照準より下)
+    const float START_SCALE = 1.2f;
+    const Vector4 START_COLOR(1.0f, 0.85f, 0.3f, 1.0f);
+    const Vector4 START_EDGE_COLOR(0.0f, 0.0f, 0.0f, 1.0f);
+    const float   START_EDGE_SIZE = 3.0f;
 
     // Gameを作ってから、何フレーム待ってから消し始めるか
     // (Gameを作った次のフレームでマップやプレイヤー、その次で空や凧を読み込むため)
@@ -26,8 +60,8 @@ namespace
     const wchar_t* COUNT_TEXTS[] = { L"3", L"2", L"1", L"スタート！" };
     const int   COUNT_NUM = 4;
     const int   COUNT_START_INDEX = 3;       // 「スタート！」の番号。ここでゲームが動き出す
-    const float COUNT_INTERVAL = 1.0f;       // 1つの数字を出しておく時間(秒)
-    const float COUNT_START_TIME = 0.9f;     // 「スタート！」を出しておく時間(秒)
+    const float COUNT_INTERVAL = 0.7f;       // 1つの数字を出しておく時間(秒)(前は 1.0)
+    const float COUNT_START_TIME = 0.7f;     // 「スタート！」を出しておく時間(秒)(前は 0.9)
     const float COUNT_POP_TIME = 0.15f;      // 大きい所から、元の大きさになるまでの時間
     const float COUNT_POP_SCALE = 2.5f;      // 出始めの大きさ(元の何倍か)
     const float COUNT_FADE_TIME = 0.25f;     // 消える時にかける時間(最後のこの時間で消える)
@@ -70,13 +104,21 @@ namespace
     // 1フレームの時間。読み込み中は1フレームが数秒になるので、固定の値を使う
     const float DELTA_TIME = 1.0f / 60.0f;
 
-    // 文字の位置は「左上」の座標。幅はフォントの文字幅から計算した値
-    //  (画面の中心が 0,0。右と上がプラス)
-    void SetupFont(FontRender& font, const wchar_t* text, float widthAt1x, float y, float scale)
+    // 文字を右そろえで置く(right = 右はしの x、top = 上はしの y)
+    //  (画面の中心が 0,0。右と上がプラス。文字の位置は「左上」の座標)
+    void SetupFontRight(FontRender& font, const wchar_t* text, float right, float top, float scale)
     {
         font.SetText(text);
         font.SetScale(scale);
-        font.SetPosition(Vector3(-widthAt1x * scale * 0.5f, y, 0.0f));
+        font.SetPosition(Vector3(right - EstimateWidth(text) * scale, top, 0.0f));
+    }
+
+    // 白い画像を広げて、色を付けた四角にする
+    void SetupBar(SpriteRender& sprite, float width, float height, const Vector2& pivot, const Vector3& pos)
+    {
+        sprite.Init(BACKGROUND_WHITE, width, height);
+        sprite.SetPivot(pivot);
+        sprite.SetPosition(pos);
     }
 }
 
@@ -91,24 +133,36 @@ bool Loading::Start()
     // 読み込み中〜スタートが押されるまで、ゲームを止める
     GameSettings::SetWaitingStart(true);
 
-    // 背景(白い画像を画面全体に広げて、色を付ける)
+    // 背景(画像を画面全体に広げる)
     m_background.Init(BACKGROUND_TEXTURE, (float)UI_SPACE_WIDTH, (float)UI_SPACE_HEIGHT);
     m_background.SetPivot(Vector2(0.5f, 0.5f));
     m_background.SetPosition(Vector3::Zero);
 
-    // 読み込み中は画面が止まるので、点を動かすアニメーションはしない
-    SetupFont(m_titleFont, L"NOW LOADING...", 308.0f, 140.0f, 2.0f);
+    // 右下: 読み込み中の文字とゲージ
+    //  (読み込み中は画面が止まるので、点を動かすアニメーションはしない)
+    SetupFontRight(m_titleFont, L"NOW LOADING...", AREA_RIGHT, STATUS_Y, STATUS_SCALE);
 
-    SetupFont(m_messageFont, L"凧（たこ）を撃ち落とそう！", 572.0f, 20.0f, 1.0f);
-    SetupFont(m_guideHeadFont, L"- 操作方法 -", 264.0f, -90.0f, 0.9f);
-    SetupFont(m_guideFont1, L"移動：W A S D　　視点：マウス　　射撃：左クリック", 1078.0f, -150.0f, 0.8f);
-    SetupFont(m_guideFont2, L"ジャンプ：スペース　　ダッシュ：左Shift　　設定：Esc", 1144.0f, -200.0f, 0.8f);
+    const float gaugeLeft = AREA_RIGHT - GAUGE_WIDTH;
+    const float gaugeCenterX = AREA_RIGHT - GAUGE_WIDTH * 0.5f;
+    SetupBar(m_gaugeFrame, GAUGE_WIDTH + GAUGE_EDGE * 2.0f, GAUGE_HEIGHT + GAUGE_EDGE * 2.0f,
+        Vector2(0.5f, 0.5f), Vector3(gaugeCenterX, GAUGE_Y, 0.0f));
+    SetupBar(m_gaugeBack, GAUGE_WIDTH, GAUGE_HEIGHT,
+        Vector2(0.5f, 0.5f), Vector3(gaugeCenterX, GAUGE_Y, 0.0f));
+    // 中身は左はしを基準にして、横の大きさで長さを変える
+    SetupBar(m_gaugeFill, GAUGE_WIDTH, GAUGE_HEIGHT,
+        Vector2(0.0f, 0.5f), Vector3(gaugeLeft, GAUGE_Y, 0.0f));
+    UpdateGauge();
+
+    // 左下: 操作説明のヒント
+    m_hint.Init(AREA_LEFT, HINT_TOP, HINT_SCALE);
 
     // カウントダウンの文字(筆文字)
     m_countFont.SetFontType(enFontType_Brush);
 
-    // スタート案内(読み込みが終わるまでは描かない)
-    SetupFont(m_startFont, L"PRESS A BUTTON / CLICK でスタート", 704.0f, -270.0f, 1.0f);
+    // スタート案内(ロード画面が消えてから、ゲーム画面の真ん中に出す)
+    m_startFont.SetText(START_TEXT);
+    m_startFont.SetScale(START_SCALE);
+    m_startFont.SetPosition(Vector3(-EstimateWidth(START_TEXT) * START_SCALE * 0.5f, START_Y, 0.0f));
 
     ApplyAlpha(1.0f);
     m_background.Update();
@@ -134,44 +188,82 @@ void Loading::Update()
     // ---- 読み込みが終わるまで待つ ----
     if (m_isReady == false)
     {
-        m_framesAfterCreate++;
-        if (m_framesAfterCreate >= WAIT_FRAMES_AFTER_CREATE)
+        if (m_framesAfterCreate < WAIT_FRAMES_AFTER_CREATE)
         {
-            // 読み込み完了。スタート待ちにする
+            m_framesAfterCreate++;
+        }
+
+        // ゲージは「進んだフレーム数 ÷ 待つフレーム数」に向かって伸ばす
+        //  (読み込み中は画面が止まるので、段階的に伸びる)
+        float target = (float)m_framesAfterCreate / (float)WAIT_FRAMES_AFTER_CREATE;
+        m_gaugeRate += (target - m_gaugeRate) * GAUGE_FOLLOW;
+        if (target - m_gaugeRate < 0.005f)
+        {
+            m_gaugeRate = target;
+        }
+        UpdateGauge();
+
+        // ゲージが満タンになったら、読み込み完了。ロード画面を消し始める
+        if (m_framesAfterCreate >= WAIT_FRAMES_AFTER_CREATE && m_gaugeRate >= 1.0f)
+        {
             m_isReady = true;
-            SetupFont(m_titleFont, L"READY!", 132.0f, 140.0f, 2.0f);
+            SetupFontRight(m_titleFont, L"READY!", AREA_RIGHT, STATUS_Y, STATUS_SCALE);
             ApplyAlpha(1.0f);
+
+            // 明るさの自動調整(明暗順応)を、すぐにゲーム画面に合わせる
+            //  (ロード中は3Dの画面が真っ暗なので、そのままだと
+            //   ゲーム画面がまぶしく白っぽく見えて、ゆっくり元にもどってしまう)
+            g_renderingEngine->NotifyChangeScene(FADE_TIME + 0.2f);
         }
         return;
     }
 
-    // ---- スタートが押されるまで待つ ----
-    if (m_isStarted == false)
-    {
-        // スタート案内を点滅させる
-        m_blinkTimer += DELTA_TIME;
-        float blink = 0.6f + 0.4f * cosf(m_blinkTimer * BLINK_SPEED * 6.2832f);
-        m_startFont.SetColor(Vector4(1.0f * blink, 0.85f * blink, 0.3f * blink, blink));
-
-        if (g_pad[0]->IsTrigger(enButtonA) || GameInput::IsDecideTrigger())
-        {
-            // ロード画面を消して、カウントダウンへ(まだゲームは止めたまま)
-            m_isStarted = true;
-        }
-        return;
-    }
-
-    // ---- フェードアウト ----
-    if (m_isCountdown == false)
+    // ---- ロード画面をフェードアウトして、ゲーム画面を見せる ----
+    if (m_isFadedOut == false)
     {
         m_alpha -= DELTA_TIME / FADE_TIME;
         if (m_alpha <= 0.0f)
         {
             m_alpha = 0.0f;
+            m_isFadedOut = true;
+        }
+        ApplyAlpha(m_alpha);
+        return;
+    }
+
+    // ---- 店の外から店主に話しかけて、崖の前へ移動するまで待つ(ゲームは止めたまま) ----
+    if (m_isCountdown == false)
+    {
+        Shopkeeper* shopkeeper = FindGO<Shopkeeper>("shopkeeper");
+        if (shopkeeper != nullptr)
+        {
+            if (m_isIntro == false)
+            {
+                m_isIntro = true;
+                shopkeeper->BeginIntro();
+            }
+            if (shopkeeper->IsIntroFinished())
+            {
+                // 会話が終わったので、カウントダウンへ
+                m_isCountdown = true;
+                SetCountText(0);
+            }
+            return;
+        }
+
+        // ---- (店主がいない時)ゲーム画面の上で、スタートが押されるまで待つ ----
+        // スタート案内を点滅させる
+        m_blinkTimer += DELTA_TIME;
+        float blink = 0.6f + 0.4f * cosf(m_blinkTimer * BLINK_SPEED * 6.2832f);
+        m_startFont.SetColor(Premultiply(START_COLOR, blink));
+        m_startFont.SetShadowParam(true, START_EDGE_SIZE, Premultiply(START_EDGE_COLOR, blink));
+
+        if (g_pad[0]->IsTrigger(enButtonA) || GameInput::IsDecideTrigger())
+        {
+            // カウントダウンへ(「スタート！」が出るまでゲームは止めたまま)
             m_isCountdown = true;
             SetCountText(0);
         }
-        ApplyAlpha(m_alpha);
         return;
     }
 
@@ -243,22 +335,30 @@ void Loading::UpdateCountdown()
     m_countFont.SetPosition(Vector3(0.0f, COUNT_Y, 0.0f));
 }
 
+void Loading::UpdateGauge()
+{
+    m_gaugeFill.SetScale(Vector3(m_gaugeRate, 1.0f, 1.0f));
+    m_gaugeFill.Update();
+}
+
 void Loading::ApplyAlpha(float alpha)
 {
-    m_background.SetMulColor(Vector4(BACKGROUND_COLOR.x, BACKGROUND_COLOR.y, BACKGROUND_COLOR.z, alpha));
+    m_background.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, alpha));
     m_background.Update();
+
+    m_gaugeFrame.SetMulColor(Vector4(GAUGE_EDGE_COLOR.x, GAUGE_EDGE_COLOR.y, GAUGE_EDGE_COLOR.z, alpha));
+    m_gaugeFrame.Update();
+    m_gaugeBack.SetMulColor(Vector4(GAUGE_BACK_COLOR.x, GAUGE_BACK_COLOR.y, GAUGE_BACK_COLOR.z, alpha));
+    m_gaugeBack.Update();
+    m_gaugeFill.SetMulColor(Vector4(GAUGE_FILL_COLOR.x, GAUGE_FILL_COLOR.y, GAUGE_FILL_COLOR.z, alpha));
+    m_gaugeFill.Update();
+
+    m_hint.SetAlpha(alpha);
 
     // 文字は色に透明度を掛けておく(文字の描画は色と透明度を掛け合わせた値を使うため)
     Vector4 white(alpha, alpha, alpha, alpha);
-    Vector4 yellow(1.0f * alpha, 0.85f * alpha, 0.3f * alpha, alpha);
-    Vector4 gray(0.75f * alpha, 0.8f * alpha, 0.9f * alpha, alpha);
 
     m_titleFont.SetColor(white);
-    m_messageFont.SetColor(yellow);
-    m_guideHeadFont.SetColor(gray);
-    m_guideFont1.SetColor(gray);
-    m_guideFont2.SetColor(gray);
-    m_startFont.SetColor(yellow);
 }
 
 void Loading::Render(RenderContext& rc)
@@ -270,16 +370,21 @@ void Loading::Render(RenderContext& rc)
         return;
     }
 
-    m_background.Draw(rc);
-    m_titleFont.Draw(rc);
-    m_messageFont.Draw(rc);
-    m_guideHeadFont.Draw(rc);
-    m_guideFont1.Draw(rc);
-    m_guideFont2.Draw(rc);
-
-    // スタート案内は、読み込みが終わってから出す
-    if (m_isReady)
+    // ロード画面が消えた後は、ゲーム画面の上にスタート案内だけ
+    //  (店主に話しかける間は、何も出さない。案内は Shopkeeper が出す)
+    if (m_isFadedOut)
     {
-        m_startFont.Draw(rc);
+        if (m_isIntro == false)
+        {
+            m_startFont.Draw(rc);
+        }
+        return;
     }
+
+    m_background.Draw(rc);
+    m_gaugeFrame.Draw(rc);
+    m_gaugeBack.Draw(rc);
+    m_gaugeFill.Draw(rc);
+    m_titleFont.Draw(rc);
+    m_hint.Draw(rc);
 }

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 class Player;
 
@@ -9,6 +9,21 @@ public:
 	~GameCamera();
 	bool Start();
 	void Update();
+
+	// 見ている向き(長さ1)。店主と話す時や、崖の前へ移動した時に使う
+	Vector3 GetLookDirection() const
+	{
+		Vector3 dir = m_toCameraPos;
+		dir.Normalize();
+		dir *= -1.0f;
+		return dir;
+	}
+	void SetLookDirection(const Vector3& dir)
+	{
+		m_toCameraPos = dir;
+		m_toCameraPos.Normalize();
+		m_toCameraPos *= -1.0f;
+	}
 
 
 

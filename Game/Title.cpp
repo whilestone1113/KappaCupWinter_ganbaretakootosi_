@@ -60,6 +60,17 @@ namespace
     const float MOUSE_HIT_HALF_H = 55.0f;        // マウスを乗せた時にえらぶ範囲(縦の半分)
     const float STICK_THRESHOLD = 0.5f;          // スティックをこれ以上倒したら、左右とみなす
 
+    // ---- やめるボタン(右下) ----
+    //  マウスを乗せてクリック、またはコントローラーの SELECT(BACK) ボタンでゲームを終わる
+    const wchar_t* QUIT_TEXT = L"やめる";
+    const wchar_t* QUIT_HOVER_TEXT = L"「やめる」";
+    const float QUIT_X = 760.0f;                 // 真ん中
+    const float QUIT_Y = -455.0f;
+    const float QUIT_SCALE = 1.0f;
+    const float QUIT_HOVER_SCALE = 1.15f;
+    const float QUIT_HIT_HALF_W = 110.0f;        // マウスを乗せた時の範囲(横の半分)
+    const float QUIT_HIT_HALF_H = 40.0f;         // マウスを乗せた時の範囲(縦の半分)
+
     // 文字の幅(大きさ1の時)をだいたいで計算する
     float EstimateWidth(const wchar_t* text)
     {
@@ -166,6 +177,9 @@ bool Title::Start()
     // 難易度えらび(前にえらんだ方を、最初からえらんでおく)
     ApplyDifficultyLook();
 
+    // やめるボタン
+    ApplyQuitLook();
+
     return true;
 }
 
@@ -191,6 +205,14 @@ void Title::Update()
 
     // 難易度をえらぶ(スタートを押す前に)
     UpdateDifficultySelect();
+
+    // やめるボタン(マウスが乗っている時のクリックは、スタートではなく「やめる」)
+    UpdateQuitHover();
+    if ((m_isQuitHover && GameInput::IsClickTrigger()) || GameInput::IsPadTrigger(enButtonSelect))
+    {
+        QuitGame();
+        return;
+    }
 
     if (g_pad[0]->IsTrigger(enButtonA) || GameInput::IsDecideTrigger())
     {
@@ -258,6 +280,42 @@ void Title::ApplyDifficultyLook()
     SetCenter(m_difficultyInfoFont, text, 0.0f, DIFFICULTY_Y - 100.0f, 0.95f, INK_COLOR);
 }
 
+void Title::UpdateQuitHover()
+{
+    bool hover = false;
+    Vector2 mouse;
+    if (GameInput::GetMouseUIPosition(mouse))
+    {
+        hover = fabsf(mouse.x - QUIT_X) < QUIT_HIT_HALF_W && fabsf(mouse.y - QUIT_Y) < QUIT_HIT_HALF_H;
+    }
+    if (hover != m_isQuitHover)
+    {
+        m_isQuitHover = hover;
+        ApplyQuitLook();
+    }
+}
+
+void Title::ApplyQuitLook()
+{
+    // マウスが乗っている時は「」でかこんで、朱色で少し大きく(難易度えらびと同じ見せ方)
+    if (m_isQuitHover)
+    {
+        SetCenter(m_quitFont, QUIT_HOVER_TEXT, QUIT_X, QUIT_Y, QUIT_HOVER_SCALE, SHU_COLOR);
+    }
+    else
+    {
+        SetCenter(m_quitFont, QUIT_TEXT, QUIT_X, QUIT_Y, QUIT_SCALE, GUIDE_COLOR);
+    }
+}
+
+void Title::QuitGame()
+{
+    // 設定を保存してから、ウィンドウのメッセージループを終わらせる
+    // (ウィンドウの×ボタンを押した時と同じ終わり方)
+    GameSettings::Save();
+    PostQuitMessage(0);
+}
+
 void Title::Render(RenderContext& rc)
 {
     // 一番うしろに半紙
@@ -266,11 +324,12 @@ void Title::Render(RenderContext& rc)
 
     m_subTitleFont.Draw(rc);
     m_titleFont.Draw(rc);
-    for (auto& frame : m_stampFrame)
-    {
-        frame.Draw(rc);
-    }
-    m_stampFont.Draw(rc);
+    // ハンコ「冬」は出さない(もう一度出したい時は、下の // を消す)
+    //for (auto& frame : m_stampFrame)
+    //{
+    //    frame.Draw(rc);
+    //}
+    //m_stampFont.Draw(rc);
 
     m_easyFont.Draw(rc);
     m_hardFont.Draw(rc);
@@ -278,4 +337,5 @@ void Title::Render(RenderContext& rc)
     m_selectGuideFont.Draw(rc);
     m_guideFont.Draw(rc);
     m_settingsGuideFont.Draw(rc);
+    m_quitFont.Draw(rc);
 }

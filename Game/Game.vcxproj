@@ -233,6 +233,9 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MainMap.cpp" />
     <ClCompile Include="Player.cpp" />
+    <ClCompile Include="PowerUpEffect.cpp" />
+    <ClCompile Include="Shopkeeper.cpp" />
+    <ClCompile Include="ControlHint.cpp" />
     <ClCompile Include="Result.cpp" />
     <ClCompile Include="Reticle.cpp" />
     <ClCompile Include="SettingsMenu.cpp" />
@@ -255,6 +258,9 @@
     <ClInclude Include="GameSettings.h" />
     <ClInclude Include="MainMap.h" />
     <ClInclude Include="Player.h" />
+    <ClInclude Include="PowerUpEffect.h" />
+    <ClInclude Include="Shopkeeper.h" />
+    <ClInclude Include="ControlHint.h" />
     <ClInclude Include="Result.h" />
     <ClInclude Include="Reticle.h" />
     <ClInclude Include="SettingsMenu.h" />

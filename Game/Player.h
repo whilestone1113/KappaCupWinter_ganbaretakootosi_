@@ -29,13 +29,25 @@ public:
 		return position;
 	}
 
+	// ゲームをする所(崖のふちの前)へ移動する。店主との会話が終わった時に呼ぶ
+	void WarpToPlayPosition();
+
 	// ADS(右クリックで覗き込み)
 	bool IsAds() const { return m_isAds; }               // 今ADSボタンを押しているか(弾の飛び方に使う)
 	float GetAdsRate() const { return m_adsRate; }       // 0.0(通常)〜1.0(ADS) なめらかに変わる
 
+	// 能力付与(連射)の残り時間(秒)。0なら連射していない。演出(PowerUpEffect)が使う
+	float GetRapidFireTimer() const { return m_rapidFireTimer; }
+	static constexpr float RAPID_FIRE_TIME = 5.0f;      // 連射が続く時間(秒)
+
 private:
 	// ADSと能力付与(連射)の更新
 	void UpdateAds();
+public:
+	// カメラを動かした後に呼ぶ(GameCamera::Update の最後)。射撃と球の更新
+	//  予測線(TrajectoryLine)と同じ、このフレームのカメラの向きで撃つため
+	void UpdateAfterCamera();
+private:
 	void UpdateRapidFire();
 
 	// 球の置き場(ロード中に全部作っておき、使い回す = ラグ対策)
@@ -48,9 +60,13 @@ private:
 
 	// 能力付与タイプ(金の凧)を倒した後の連射
 	static constexpr float RAPID_FIRE_INTERVAL = 0.1f;  // 連射中の弾を撃つ間隔(秒)
-	static constexpr float RAPID_FIRE_TIME = 5.0f;      // 連射が続く時間(秒)
 	float m_rapidFireTimer = 0.0f;                      // 連射の残り時間
-	FontRender m_rapidFireFont;                         // 「RAPID 4.2」の表示
+	// (残り時間の表示とパワーアップの演出は PowerUpEffect が行う)
+
+	// パワーアップした瞬間に、視界をグッと広げる演出
+	static constexpr float POWER_UP_PUNCH_TIME = 0.45f;   // 元に戻るまでの時間(秒)
+	static constexpr float POWER_UP_PUNCH_RATE = 0.12f;   // 画角を何割広げるか
+	float m_powerUpPunchTimer = 0.0f;
 
 	// ADS
 	static constexpr float ADS_FOV_RATE = 0.5f;   // ADS中の画角(通常の何倍か。小さいほどズーム)

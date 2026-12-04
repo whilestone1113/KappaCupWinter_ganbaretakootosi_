@@ -16,9 +16,9 @@ bool Enemy::s_bossDefeated = false;
 namespace
 {
     // ---- ボスの設定 ----
-    //  ★ボスの見た目ができたら、BOSS_MODEL_PATH を新しいモデルのファイルに変える
-    //    (今は仮で、タンクの凧を大きくして使っている)
-    const char* BOSS_MODEL_PATH = "Assets/tako_model/tank.tkm";
+    //  ボスの凧: 赤と白 + 筆文字の「竜」(形はタンクの凧と同じ)
+    //    ※モデルと絵は SpriteGen/make_boss_kite.py で作る(boss.tkm / boss.DDS)
+    const char* BOSS_MODEL_PATH = "Assets/tako_model/boss.tkm";
     const float BOSS_SCALE = 4.0f;       // 大きさ
     const int   BOSS_HP = 40;            // HP(弾40発で倒せる)
     const float BOSS_RISE_SPEED = 250.0f;// 上がってくる速さ
@@ -83,8 +83,10 @@ void Enemy::SetEnemyType(EnemyType type)
     m_type = type;
 
     float scale = 1.0f;
-    Vector3 half(5.0f, 65.0f, 60.0f);   // 黄色い部分の大きさの半分(横, 縦, 厚み) ※拡大前
-    Vector3 offset(0.0f, 65.0f, 0.0f);    // 黄色い部分の中心のずれ(拡大前)
+    // 凧のモデル(tako_model/*.tkm)の紙の部分は、高さ 9.6〜144.7、横はば ±50.4
+    //  (前は 中心65・縦±65・横±60 で、見た目より 12cm 下にずれていて、横は 10cm 広かった)
+    Vector3 half(5.0f, 68.0f, 51.0f);   // 黄色い部分の大きさの半分(横, 縦, 厚み) ※拡大前
+    Vector3 offset(0.0f, 77.0f, 0.0f);    // 黄色い部分の中心のずれ(拡大前)
 
     switch (m_type)
     {
@@ -415,6 +417,62 @@ bool Enemy::IsHit(const Vector3& point, float radius) const
     float dy = ly - cy;
     float dz = lz - cz;
     return (dx * dx + dy * dy + dz * dz) <= radius * radius;
+}
+
+bool Enemy::IsCrossLine(const Vector3& start, const Vector3& end) const
+{
+    // 凧の向きに合わせた3本の軸(IsHit と同じ)
+    Vector3 axis[3] = {
+        Vector3(1.0f, 0.0f, 0.0f),
+        Vector3(0.0f, 1.0f, 0.0f),
+        Vector3(0.0f, 0.0f, 1.0f),
+    };
+    for (Vector3& a : axis)
+    {
+        m_rotation.Apply(a);
+    }
+
+    // 黄色い部分の中心
+    Vector3 off = m_bodyOffset;
+    m_rotation.Apply(off);
+    Vector3 center = m_position + off;
+
+    // 線の始まりと向きを、凧から見た座標に直す
+    Vector3 diff = start - center;
+    Vector3 dir = end - start;
+    const float half[3] = { m_bodyHalf.x, m_bodyHalf.y, m_bodyHalf.z };
+
+    // 線の上の位置を t(0.0 = start、1.0 = end)で表して、
+    // 箱の中に入っている t の範囲を、軸ごとにせばめていく
+    float tMin = 0.0f;
+    float tMax = 1.0f;
+    for (int i = 0; i < 3; i++)
+    {
+        float s = diff.Dot(axis[i]);
+        float d = dir.Dot(axis[i]);
+        if (fabsf(d) < 0.0001f)
+        {
+            // この軸の向きには動かない。箱の外なら通らない
+            if (fabsf(s) > half[i])
+            {
+                return false;
+            }
+            continue;
+        }
+        float t1 = (-half[i] - s) / d;
+        float t2 = (half[i] - s) / d;
+        if (t1 > t2)
+        {
+            float tmp = t1; t1 = t2; t2 = tmp;
+        }
+        tMin = fmaxf(tMin, t1);
+        tMax = fminf(tMax, t2);
+        if (tMin > tMax)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 // 撃破数を取得

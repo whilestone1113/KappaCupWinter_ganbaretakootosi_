@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "k2EnginePreCompile.h"
 #include "Ball.h"
@@ -7,6 +7,7 @@
 //  ・Ballと同じ計算で、弾の通り道を先に計算する
 //  ・地面や壁に当たる所で線を止めて、着弾マークを出す
 //  ・凧に当たる時は、線を赤くする
+//  ・手前の凧の後ろに隠れている所は、線を灰色にする
 class TrajectoryLine : public IGameObject
 {
 public:

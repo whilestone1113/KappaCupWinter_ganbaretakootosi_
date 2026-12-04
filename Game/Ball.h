@@ -22,9 +22,9 @@ public:
     }
 
     // 弾の動きの設定(予測線 TrajectoryLine も同じ値を使う)
-    static constexpr float SPEED = 4500.0f;         // 発射速度(前は3000)
+    static constexpr float SPEED = 5200.0f;         // 発射速度(前は4500)
     static constexpr float GRAVITY = 980.0f;        // 重力
-    static constexpr float ADS_SPEED = 6500.0f;     // ADS中の発射速度(前は4500)
+    static constexpr float ADS_SPEED = 7500.0f;     // ADS中の発射速度(前は6500)
     static constexpr float ADS_GRAVITY = 350.0f;    // ADS中の重力(小さいほどまっすぐ飛ぶ)
     static constexpr float LIFE_TIME = 2.0f;        // 消えるまでの時間(秒)
     static constexpr float HIT_RADIUS = 15.0f;      // 当たり判定の半径

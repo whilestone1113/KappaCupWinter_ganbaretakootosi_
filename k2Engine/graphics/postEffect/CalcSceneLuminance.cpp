@@ -194,7 +194,7 @@ namespace nsK2Engine {
 
 		if (m_isFirstWhenChangeScene) {
 			m_changeSceneTimer -= g_gameTime->GetFrameDeltaTime();
-			if (m_changeSceneTimer > 0.0f) {
+			if (m_changeSceneTimer <= 0.0f) {
 				// シーン切り替え終了。
 				m_isFirstWhenChangeScene = false;
 			}

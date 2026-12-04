@@ -1,11 +1,17 @@
 ﻿#pragma once
 
+#include "ControlHint.h"
+
 // ロード画面
 //  ・タイトルからインゲームに進む時に出す
 //  ・先にロード画面を1回表示してから Game を作る(読み込み中は画面が止まるため)
-//  ・読み込みが全部終わったら「READY!」を出して、スタートの入力を待つ
+//  ・右下にローディングのゲージ、左下に操作説明のヒントを出す
+//  ・読み込みが全部終わったら「READY!」を出して、ロード画面をフェードアウトする
+//  ・ゲーム画面で、プレイヤーが店の外から店主(Shopkeeper)に話しかけるのを待つ
 //    (待っている間はゲームを止める。GameSettings::IsWaitingStart() が true)
-//  ・スタートが押されたら、フェードアウトして「3・2・1・スタート！」(筆文字)
+//    会話が終わって、崖の前へ移動したらカウントダウン
+//    (店主がいない時は、前と同じく「クリックでスタート」を出して入力を待つ)
+//  ・スタートが押されたら「3・2・1・スタート！」(筆文字)
 //  ・「スタート！」が出た時に、ゲームが動き出す
 class Loading : public IGameObject
 {
@@ -17,28 +23,31 @@ public:
 
 private:
     void ApplyAlpha(float alpha);   // 全体の透明度を変える
+    void UpdateGauge();             // ゲージの長さを m_gaugeRate に合わせる
     void UpdateCountdown();         // 3・2・1・スタート！
     void SetCountText(int index);   // カウントダウンの文字を変える(0=3, 1=2, 2=1, 3=スタート！)
 
 private:
-    SpriteRender m_background;      // 背景(画面全体)
+    SpriteRender m_background;      // 背景の画像(画面全体)
     FontRender   m_titleFont;       // NOW LOADING...
-    FontRender   m_messageFont;     // ひとこと
-    FontRender   m_guideHeadFont;   // 操作方法の見出し
-    FontRender   m_guideFont1;      // 操作方法1行目
-    FontRender   m_guideFont2;      // 操作方法2行目
-    FontRender   m_startFont;       // スタートの案内(読み込みが終わったら出す)
+    SpriteRender m_gaugeFrame;      // ゲージのふち(右下)
+    SpriteRender m_gaugeBack;       // ゲージの後ろ
+    SpriteRender m_gaugeFill;       // ゲージの中身
+    ControlHint  m_hint;            // 操作説明のヒント(左下)
+    FontRender   m_startFont;       // スタートの案内(ロード画面が消えた後、ゲーム画面の上に出す)
     FontRender   m_countFont;       // カウントダウン(筆文字)
 
     int   m_frame = 0;              // ロード画面が出てからのフレーム数
     bool  m_isGameCreated = false;  // Gameを作ったか
     int   m_framesAfterCreate = 0;  // Gameを作ってからのフレーム数
-    bool  m_isReady = false;        // 読み込みが終わって、スタート待ちか
-    bool  m_isStarted = false;      // スタートが押されたか(フェードアウト中)
+    bool  m_isReady = false;        // 読み込みが終わったか(ロード画面のフェードアウト中)
+    bool  m_isFadedOut = false;     // ロード画面が消えたか(ゲーム画面でスタート待ち)
+    bool  m_isIntro = false;        // 店主に話しかけるのを待っているか
     float m_blinkTimer = 0.0f;      // スタート案内の点滅用
     bool  m_isCountdown = false;    // カウントダウン中か
     int   m_countIndex = -1;        // 今出している文字(0=3, 1=2, 2=1, 3=スタート！)
     float m_countTimer = 0.0f;      // 今の文字を出してからの時間(秒)
     float m_countHalfWidth = 0.0f;  // 今の文字の幅の半分(大きさ1の時)
+    float m_gaugeRate = 0.0f;       // ゲージの長さ(0.0〜1.0)
     float m_alpha = 1.0f;           // 透明度(1.0 = 見える、0.0 = 消える)
 };
