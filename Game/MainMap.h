@@ -2,8 +2,6 @@
 
 #include "gameObject/IGameObject.h"
 
-class Enemy;
-
 class MainMap : public IGameObject
 {
 public:
@@ -23,6 +21,11 @@ private:
     // 屋台(真ん中がプレイヤーの「凧落とし」屋)
     ModelRender m_yataiRender;
     PhysicsStaticObject m_yataiPhysics;
+
+    // 屋台の飾り(カウンターの羽子板・羽根と、店主の後ろの羽根の予備。当たり判定はなし)
+    //  羽根・羽子板を置き場所に並べて1つにまとめたモデル(Game/MapGen/make_yatai_decor.py)
+    //  台・おぼん・木箱・得点表は yatai.tkm の中(gen_stage.py)
+    ModelRender m_decorRender;
 
     // 広場の後ろの道の入口をふさぐ見えない壁(当たり判定だけ。描かない)
     ModelRender m_roadWallModel;

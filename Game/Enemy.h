@@ -40,10 +40,6 @@ public:
     void Activate(const Vector3& position, float riseTargetY, const Vector3& faceTarget);
     bool IsActive() const { return m_isActive; }
 
-    // 逃げられた数(上まで逃げた凧の数)
-    static int GetEscapedCount() { return s_escapedCount; }
-    static void ResetEscapedCount() { s_escapedCount = 0; }
-
     // 指定した位置のほうを向く(水平方向)
     void FaceTo(const Vector3& target)
     {
@@ -151,6 +147,7 @@ private:
     float m_hitRadius = 80.0f;  // 弾との当たり判定の大きさ
     Vector3 m_bodyOffset = Vector3::Zero;   // 黄色い部分の中心(凧の原点からのずれ)
     Vector3 m_bodyHalf = Vector3::Zero;   // 黄色い部分の大きさの半分(横, 縦, 厚み)
+    float   m_boundRadius = 100000.0f;    // 黄色い部分がすっぽり入る球の半径(IsHit を軽くするため。種類を決めた時に計算)
     float m_timer = 0.0f;
     
     // 落下用
@@ -172,7 +169,6 @@ private:
     static constexpr float ESCAPE_Y = 3000.0f;     // ここまで逃げたら消える
 
     static std::vector<Enemy*> s_enemyList;
-    static int s_escapedCount;
     static bool s_abilityFlag;
 
     // 倒したエネミーの数

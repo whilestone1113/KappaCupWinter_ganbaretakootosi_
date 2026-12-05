@@ -128,21 +128,44 @@ void TrajectoryLine::Update()
     const Vector3 hitOffset(0.0f, Ball::HIT_OFFSET_Y, 0.0f);
 
     // ---- 弾の動きを先に計算して、通り道を集める(Ball::Update と同じ) ----
-    Vector3 points[MAX_DOTS];
-    int pointCount = 0;
-
-    Vector3 prevHitPos = position + hitOffset;
-    Vector3 endPos = prevHitPos;
+    //  地面や壁との当たり(レイ判定)は重いので、1フレームずつではなく RAY_CHUNK フレーム分を
+    //  まとめて1本の線で調べる。当たっていた時だけ、その間を1フレームずつ調べなおす
+    //  (弾の曲がりは数フレームならほぼまっすぐなので、結果は1フレームずつ調べた時と同じ)
+    const int maxStep = (int)(Ball::LIFE_TIME / Ball::DELTA_TIME + 0.5f);
+    Vector3 stepPos[MAX_STEPS + 1];          // 各フレームの弾の位置(0 = 撃った所)
+    int lastStep = maxStep;                  // 弾が何かに当たる(止まる)フレーム
     bool hitStage = false;   // 地面や壁に当たるか
     bool hitEnemy = false;   // 凧に当たるか
+    Vector3 endPos = position + hitOffset;
 
-    const int maxStep = (int)(Ball::LIFE_TIME / Ball::DELTA_TIME + 0.5f);
-    for (int step = 1; step <= maxStep; step++)
+    stepPos[0] = position + hitOffset;
+    int chunkBegin = 1;                      // まだ地面や壁を調べていない最初のフレーム
+
+    // chunkBegin 〜 last のフレームの間に地面や壁があるか、1フレームずつ調べる
+    auto findStageHit = [&](int last) -> bool
+    {
+        for (int k = chunkBegin; k <= last; k++)
+        {
+            Vector3 stagePos;
+            if (RayTestStage(stepPos[k - 1], stepPos[k], stagePos))
+            {
+                hitStage = true;
+                endPos = stagePos;
+                lastStep = k;
+                return true;
+            }
+        }
+        return false;
+    };
+
+    for (int step = 1; step <= maxStep && step <= MAX_STEPS; step++)
     {
         velocity.y -= gravity * Ball::DELTA_TIME;
         position += velocity * Ball::DELTA_TIME;
 
         Vector3 hitPos = position + hitOffset;
+        Vector3 prevHitPos = stepPos[step - 1];
+        stepPos[step] = hitPos;
 
         // 凧に当たるか(Ballと同じ判定)
         //  弾は1フレームに75cm以上進むが、凧の板は厚さ10cmしかない。
@@ -169,38 +192,46 @@ void TrajectoryLine::Update()
         }
         if (hitEnemy)
         {
+            // 凧より手前(まだ調べていないフレーム)に地面や壁があれば、そっちが先
+            if (findStageHit(step - 1) == false)
+            {
+                lastStep = step;
+            }
+            else
+            {
+                hitEnemy = false;
+            }
             break;
         }
 
-        // 前のフレームの位置から今の位置までに、地面や壁があるか
-        Vector3 stagePos;
-        if (RayTestStage(prevHitPos, hitPos, stagePos))
+        // RAY_CHUNK フレームたまったら(または最後のフレームなら)、まとめて地面や壁を調べる
+        if (step - chunkBegin + 1 >= RAY_CHUNK || step == maxStep)
         {
-            hitStage = true;
-            endPos = stagePos;
-            break;
+            Vector3 stagePos;
+            if (RayTestStage(stepPos[chunkBegin - 1], hitPos, stagePos) && findStageHit(step))
+            {
+                break;
+            }
+            chunkBegin = step + 1;
         }
-
-        // DOT_STEP フレームごとに点を置く
-        if (step % DOT_STEP == 0 && pointCount < MAX_DOTS)
-        {
-            points[pointCount++] = hitPos;
-        }
-
-        prevHitPos = hitPos;
         endPos = hitPos;
     }
 
-    // ---- 点を画面に置く ----
+    // ---- 点を画面に置く(DOT_STEP フレームごと。弾が止まるフレームより前だけ) ----
     const Vector4& color = hitEnemy ? COLOR_HIT_ENEMY : COLOR_NORMAL;
 
-    for (int i = 0; i < pointCount; i++)
+    for (int step = DOT_STEP; step < lastStep || (step == lastStep && hitStage == false && hitEnemy == false); step += DOT_STEP)
     {
+        if (m_dotCount >= MAX_DOTS)
+        {
+            break;
+        }
+        const Vector3& point = stepPos[step];
         SpriteRender& dot = m_dots[m_dotCount];
-        if (PlaceSprite(dot, points[i], 1.0f))
+        if (PlaceSprite(dot, point, 1.0f))
         {
             // 手前の凧の後ろを通っている所は、灰色にする
-            dot.SetMulColor(IsBehindEnemy(points[i]) ? COLOR_BEHIND : color);
+            dot.SetMulColor(IsBehindEnemy(point) ? COLOR_BEHIND : color);
             dot.Update();
             m_dotCount++;
         }

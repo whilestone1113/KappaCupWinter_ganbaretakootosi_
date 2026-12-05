@@ -37,6 +37,7 @@ private:
     void UpdateTalk();
     void UpdateFade();
     void UpdateHeadMark();               // 頭の上の「▼」
+    void UpdateModelMotion();            // 息をしているような動き、しゃべる時のはね
     void SetLine(int index);             // 会話の index 番目の文を出し始める
     void TurnCameraToShopkeeper();       // カメラを少しずつ店主のほうへ向ける
     bool IsNear() const;                 // 話しかけられるくらい近いか
@@ -45,9 +46,8 @@ private:
 private:
     EnState m_state = enState_Wait;
 
-    // 店主のモデル(待機アニメ)
+    // 店主のモデル(灰色の人形)
     ModelRender   m_model;
-    AnimationClip m_animClips[1];
 
     // 「店主に話しかけよう」(画面の上)と、「クリックで話しかける」(真ん中の下)
     FontRender m_goalFont;

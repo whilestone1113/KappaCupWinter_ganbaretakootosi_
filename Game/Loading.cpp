@@ -82,6 +82,9 @@ namespace
 
     // 数字が出た時の音(Title.cpp で登録している番号)
     const int COUNT_SOUND_ID = 10;
+    // 「スタート！」の時の、合図の鈴の音(Title.cpp で登録している番号)
+    const int START_BELL_SOUND_ID = 20;
+    const float START_BELL_VOLUME = 1.0f;
 
     // 文字の幅(大きさ1の時)をだいたいで計算する
     float EstimateWidth(const wchar_t* text)
@@ -284,10 +287,18 @@ void Loading::SetCountText(int index)
         GameSettings::SetWaitingStart(false);
     }
 
-    // ドン!の音
+    // 3・2・1 は「ドン!」の音、「スタート！」は合図の鈴の音
     SoundSource* se = NewGO<SoundSource>(0);
-    se->Init(COUNT_SOUND_ID);
-    se->SetVolume(GameSettings::GetSeVolume() * (index == COUNT_START_INDEX ? 1.0f : 0.7f));
+    if (index == COUNT_START_INDEX)
+    {
+        se->Init(START_BELL_SOUND_ID);
+        se->SetVolume(GameSettings::GetSeVolume() * START_BELL_VOLUME);
+    }
+    else
+    {
+        se->Init(COUNT_SOUND_ID);
+        se->SetVolume(GameSettings::GetSeVolume() * 0.7f);
+    }
     se->Play(false);
 }
 

@@ -59,7 +59,6 @@ private:
     ControlHint m_hint;
 
     std::mt19937 m_rand{ std::random_device{}() };
-    int m_lastSpawnDefeated = 0;
 
     // 凧の補充
     //  難易度 0.0 → 1.0 に合わせて、MIN から MAX へだんだん変わる

@@ -1,19 +1,14 @@
 ﻿#include "stdafx.h"
 #include "Player.h"
-#include "Game.h"
-#include <vector>
 #include "Ball.h"
 #include "Enemy.h"
 #include "Input.h"
 #include "GameSettings.h"
 
-//#include "GameCamera.h"
-  //メイン
-
-float moveSpeedRatio = 300.0f; //移動速度(300.0f)
-
 namespace
 {
+	const float MOVE_SPEED = 300.0f;   // 歩く速さ(ダッシュ中は2倍)
+
 	// 羽子板のスイングの角度(度)。向きが逆に見えたら符号を反対にする
 	const float SWING_PITCH_DEG = 55.0f;   // 上側を前に倒す角度
 	const float SWING_YAW_DEG = -25.0f;    // 面を真ん中のほうへ向ける角度
@@ -26,6 +21,31 @@ namespace
 	// スタート前に立っている所(店の外。カウンターの前。店主に話しかけやすいように)
 	//  ※屋台の位置は Game/MapGen/gen_stage.py の YATAI_CENTER_X / YATAI_CENTER_Z
 	const Vector3 INTRO_START_POS(690.0f, 5.0f, 520.0f);
+
+	// ---- 画面右下の HUD(画面の真ん中が 0,0。右と上がプラス) ----
+	//  アイコンの絵は Game/SpriteGen/make_hud_icons.ps1 で作る
+	// ポイント「得点 〇」(白い文字に黒いふち)と、倒した時の「+150」
+	const Vector3 SCORE_POS(560.0f, -350.0f, 0.0f);
+	const Vector3 SCORE_POPUP_POS(560.0f, -295.0f, 0.0f);
+	// 撃破数: 黄色い丸(凧が墜落する絵) + 数
+	const char*   DEFEAT_ICON_TEXTURE = "Assets/sprite/icon_defeat.DDS";
+	const Vector3 DEFEAT_ICON_POS(690.0f, -450.0f, 0.0f);    // 丸のまん中
+	const float   DEFEAT_ICON_SIZE = 110.0f;
+	const float   DEFEAT_COUNT_X = 755.0f;                   // 数の左はし
+	const float   DEFEAT_COUNT_SCALE = 1.5f;
+	const float   DEFEAT_POP_TIME = 0.3f;                    // 倒した時に丸がポンと大きくなる時間(秒)
+	const float   DEFEAT_POP_SCALE = 0.3f;                   // その時、何割大きくなるか
+	const Vector4 HUD_ORANGE(1.0f, 0.5f, 0.15f, 1.0f);              // 撃墜数の色(アイコンのオレンジと合わせる)
+	const Vector4 HUD_BLACK(0.0f, 0.0f, 0.0f, 1.0f);
+	// 覗く(ADS)のヒント: のぞき目のマーク + 「覗く」「右クリック」(文字は絵に入っている)
+	const char*   ADS_ICON_TEXTURE = "Assets/sprite/icon_ads.DDS";
+	const Vector3 ADS_ICON_POS(800.0f, -180.0f, 0.0f);
+	const float   ADS_ICON_WIDTH = 115.0f;                   // 絵は 320x336 なので、縦は 1.05 倍
+	const float   ADS_ICON_HEIGHT = 121.0f;
+	const float   ADS_ICON_ALPHA = 0.85f;                    // ふだんは少しすけさせる
+	// 射撃のヒント: 羽根の絵 + 「射撃」「左クリック・R2」(覗くのヒントの上。絵の大きさも同じ)
+	const char*   SHOT_ICON_TEXTURE = "Assets/sprite/icon_shot.DDS";
+	const Vector3 SHOT_ICON_POS(800.0f, -50.0f, 0.0f);
 }
 
 void Player::WarpToPlayPosition()
@@ -76,16 +96,59 @@ void Player::UpdateScore()
 		if (m_scorePopupTimer < 0.0f) { m_scorePopupTimer = 0.0f; }
 		float rate = m_scorePopupTimer / SCORE_POPUP_TIME;   // 1.0 → 0.0
 		float alpha = fminf(1.0f, rate * 2.0f);              // 後半で消える
-		m_scorePopupFont.SetPosition(Vector3(600.0f, -320.0f + (1.0f - rate) * 30.0f, 0.0f));
+		m_scorePopupFont.SetPosition(Vector3(SCORE_POPUP_POS.x, SCORE_POPUP_POS.y + (1.0f - rate) * 30.0f, 0.0f));
 		// 文字は色に透明度を掛けておく
 		m_scorePopupFont.SetColor(Vector4(1.0f * alpha, 0.85f * alpha, 0.3f * alpha, alpha));
 	}
 
 	wchar_t text[64];
-	swprintf_s(text, L"SCORE: %d", score);
+	swprintf_s(text, L"得点 %d", score);
 	m_scoreFont.SetText(text);
-	swprintf_s(text, L"DEFEAT: %d", Enemy::GetDefeatedCount());
+	// 撃破数(黄色い丸の右に、数だけ)
+	int defeated = Enemy::GetDefeatedCount();
+	swprintf_s(text, L"%d", defeated);
 	m_defeatedCountFont.SetText(text);
+
+	// 倒したら、丸をポンと大きくしてから戻す
+	if (defeated > m_lastDefeated)
+	{
+		m_defeatPopTimer = DEFEAT_POP_TIME;
+	}
+	m_lastDefeated = defeated;
+	float pop = 0.0f;
+	if (m_defeatPopTimer > 0.0f)
+	{
+		m_defeatPopTimer -= deltaTime;
+		if (m_defeatPopTimer < 0.0f) { m_defeatPopTimer = 0.0f; }
+		float t = m_defeatPopTimer / DEFEAT_POP_TIME;   // 1.0 → 0.0
+		pop = DEFEAT_POP_SCALE * t * t;
+	}
+	m_defeatIcon.SetScale(Vector3(1.0f + pop, 1.0f + pop, 1.0f));
+	m_defeatIcon.Update();
+
+	// 覗いている間は、覗くのマークを金色に光らせる(ふだんは少しすけた白)
+	float a = m_adsRate;
+	m_adsIcon.SetMulColor(Vector4(
+		1.0f,
+		1.0f + (0.9f - 1.0f) * a,
+		1.0f + (0.5f - 1.0f) * a,
+		ADS_ICON_ALPHA + (1.0f - ADS_ICON_ALPHA) * a));
+	m_adsIcon.Update();
+
+	// 撃った瞬間は、射撃のマークを金色に光らせて少し大きくする(振り終わるまでに元に戻る)
+	float s = 0.0f;
+	if (m_swingTimer < SWING_TIME)
+	{
+		float t = 1.0f - m_swingTimer / SWING_TIME;   // 1.0 → 0.0
+		s = t * t;
+	}
+	m_shotIcon.SetMulColor(Vector4(
+		1.0f,
+		1.0f + (0.9f - 1.0f) * s,
+		1.0f + (0.5f - 1.0f) * s,
+		ADS_ICON_ALPHA + (1.0f - ADS_ICON_ALPHA) * s));
+	m_shotIcon.SetScale(Vector3(1.0f + 0.15f * s, 1.0f + 0.15f * s, 1.0f));
+	m_shotIcon.Update();
 }
 
 
@@ -94,22 +157,8 @@ Player::Player()
 {
 	m_modelRender.Init("Assets/hane_model/iata.tkm");
 
-	// Playerクラスのメンバー変数 rotation を設定
-	rotation.SetRotationDegX(0.0f);
-	m_modelRender.SetRotation(rotation);
-
-
-	//position = { -1420.0f, 55.0f, 800.0f };
-	// 屋台(凧落とし屋)のカウンターの後ろ。最初は谷のほう(-X)を向いている
-	//position = { -130.0f, 5.0f, 0.0f };   // 前の屋台(崖のふち)のカウンターの後ろ
-	// 屋台(凧落とし屋)のカウンターの後ろ。屋台は広場の右(+Z)がわにあり、広場のまん中(-Z)を向いている
-	//  ※屋台の位置は Game/MapGen/gen_stage.py の YATAI_CENTER_X / YATAI_CENTER_Z
-	//position = { 690.0f, 5.0f, 852.5f };
 	// スタート前は店の外(カウンターの前)にいる。店主と話したら、崖の前へ移動する(WarpToPlayPosition)
 	position = INTRO_START_POS;
-
-
-
 	moveSpeed = Vector3::Zero;
 	checkpointPos = PLAY_POS;   // 落ちた時は崖の前に戻す
 
@@ -121,18 +170,45 @@ Player::Player()
 
 	// 効果音(0番:発射音、10番:命中音)は Title::Start で最初の1回だけ登録している
 
-	// 画面右下: ポイント、その下に撃破数
-	m_scoreFont.SetPosition(Vector3(600.0f, -380.0f, 0.0f));
+	// 画面右下: ポイント、その下に撃破数(黄色い丸のアイコン + 数)
+	m_scoreFont.SetPosition(SCORE_POS);
 	m_scoreFont.SetScale(1.1f);
-	m_defeatedCountFont.SetPosition(Vector3(600.0f, -440.0f, 0.0f));//撃破数表示位置
-	m_defeatedCountFont.SetScale(0.8f);
-	m_scoreFont.SetText(L"SCORE: 0");
-	m_defeatedCountFont.SetText(L"DEFEAT: 0");
+	m_scoreFont.SetText(L"得点 0");
+	m_scoreFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));     // 白い文字に、黒いふち
+	m_scoreFont.SetShadowParam(true, 3.0f, HUD_BLACK);
+
+	m_defeatIcon.Init(DEFEAT_ICON_TEXTURE, DEFEAT_ICON_SIZE, DEFEAT_ICON_SIZE);
+	m_defeatIcon.SetPivot(Vector2(0.5f, 0.5f));
+	m_defeatIcon.SetPosition(DEFEAT_ICON_POS);
+	m_defeatIcon.Update();
+	// 数は丸の右に、丸の高さのまん中にそろえる(文字の位置は左上。文字の高さ ≒ 44 × 大きさ)
+	m_defeatedCountFont.SetPosition(Vector3(DEFEAT_COUNT_X, DEFEAT_ICON_POS.y + 22.0f * DEFEAT_COUNT_SCALE, 0.0f));
+	m_defeatedCountFont.SetScale(DEFEAT_COUNT_SCALE);
+	m_defeatedCountFont.SetColor(HUD_ORANGE);
+	m_defeatedCountFont.SetShadowParam(true, 3.0f, HUD_BLACK);
+	m_defeatedCountFont.SetText(L"0");
+
+	// 覗く(ADS)のヒント
+	m_adsIcon.Init(ADS_ICON_TEXTURE, ADS_ICON_WIDTH, ADS_ICON_HEIGHT);
+	m_adsIcon.SetPivot(Vector2(0.5f, 0.5f));
+	m_adsIcon.SetPosition(ADS_ICON_POS);
+	m_adsIcon.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, ADS_ICON_ALPHA));
+	m_adsIcon.Update();
+
+	// 射撃のヒント
+	m_shotIcon.Init(SHOT_ICON_TEXTURE, ADS_ICON_WIDTH, ADS_ICON_HEIGHT);
+	m_shotIcon.SetPivot(Vector2(0.5f, 0.5f));
+	m_shotIcon.SetPosition(SHOT_ICON_POS);
+	m_shotIcon.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, ADS_ICON_ALPHA));
+	m_shotIcon.Update();
 
 	// 倒した時の「+150」(ポイントの上)
-	m_scorePopupFont.SetPosition(Vector3(600.0f, -320.0f, 0.0f));
+	m_scorePopupFont.SetPosition(SCORE_POPUP_POS);
 	m_scorePopupFont.SetText(L"");
 	m_swingTimer = SWING_TIME;   // 最初は振っていない
+
+	// 射撃のクールタイムの円ゲージ
+	InitCooldownRing();
 
 	// 弾をロード中に全部作っておく(撃つたびに作ると重くてカクつくため)
 	for (auto& ball : m_balls)
@@ -213,17 +289,16 @@ void Player::Update()
 	// 設定画面が開いている間と、スタート待ちの間は止める
 	if (GameSettings::IsGameStopped() && isFreeWalk == false)
 	{
+		// 羽子板だけはカメラについていく(会話中に受け取った時の持ち上げアニメーションも進める)
+		UpdatePaddleModel(GameSettings::IsMenuOpen() == false);
 		return;
 	}
 
 	// 移動
 	Move();
 
-	// 回転処理
+	// 回転処理(カメラの向き。羽子板の向きに使う)
 	Rotation();
-
-	// ステート管理
-	ManageState();
 
 	if (isFreeWalk == false)
 	{
@@ -234,35 +309,29 @@ void Player::Update()
 		UpdateRapidFire();
 	}
 
-	// 座標表示
-	/*wchar_t XYZtext[256];
-
-	swprintf_s(
-		XYZtext, 256,
-		L"Player X=%.1f Y=%.1f Z=%.1f",
-		position.x,
-		position.y,
-		position.z
-	);
-
-	m_XYZfontRender.SetText(XYZtext);*/
-
-
-
 	// ポイントと撃破数の表示
 	UpdateScore();
 
-	//// プレイヤーモデルの表示位置
-	//Vector3 modelPosition = position;
+	// 羽子板をカメラに合わせて動かす
+	UpdatePaddleModel(true);
 
-	//// モデルを上に移動
-	//modelPosition.y += 100.0f;
+	// 射撃と球の更新は、カメラを動かした後に行う(UpdateAfterCamera)
+}
 
-	//// モデルに位置を設定する
-	//m_modelRender.SetPosition(modelPosition);
+void Player::GivePaddle()
+{
+	if (m_hasPaddle)
+	{
+		return;
+	}
+	m_hasPaddle = true;
+	m_paddleRaiseTimer = 0.0f;   // 下から持ち上げる
+	m_swingTimer = SWING_TIME;   // 振っていない状態から
+}
 
-	// プレイヤーモデルをプレイヤー座標に合わせる
-		// 武器モデルを視点(カメラ)に固定する
+void Player::UpdatePaddleModel(bool advance)
+{
+	// 武器モデルを視点(カメラ)に固定する
 	Vector3 camPos = g_camera3D->GetPosition();
 	Vector3 camFwd = g_camera3D->GetForward();
 	Vector3 camRight = g_camera3D->GetRight();
@@ -274,11 +343,21 @@ void Player::Update()
 	float weaponForward = 60.0f;
 
 	// 羽子板のスイング: 撃った瞬間に、真ん中(羽根が飛ぶ所)へ向かって前に振り、ゆっくり戻す
-	m_swingTimer += 1.0f / 60.0f;
+	if (advance)
+	{
+		m_swingTimer += 1.0f / 60.0f;
+		m_paddleRaiseTimer += 1.0f / 60.0f;
+	}
 	float swing = GetSwingRate();
 	weaponRight -= 14.0f * swing;     // 真ん中に寄せる
 	weaponDown -= 6.0f * swing;       // 少し上げる
 	weaponForward += 18.0f * swing;   // 前に突き出す
+
+	// 受け取った直後は、画面の下から持ち上げる(最後は勢いを落として、少し行きすぎてから止まる)
+	float raise = fminf(m_paddleRaiseTimer / PADDLE_RAISE_TIME, 1.0f);   // 0.0 → 1.0
+	float lift = 1.0f - (1.0f - raise) * (1.0f - raise) * (1.0f - raise);
+	lift += 0.08f * sinf(raise * 3.1416f);                               // ちょっと行きすぎる
+	weaponDown += 45.0f * (1.0f - lift);
 
 	Vector3 weaponPos = camPos;
 	weaponPos += camRight * weaponRight;   // 右にずらす
@@ -303,11 +382,6 @@ void Player::Update()
 	m_modelRender.SetRotation(finalRot);
 
 	m_modelRender.Update();
-
-
-
-	//m_modelRender.SetPosition(modelPosition);
-	// 射撃と球の更新は、カメラを動かした後に行う(UpdateAfterCamera)
 }
 
 void Player::UpdateAfterCamera()
@@ -318,11 +392,20 @@ void Player::UpdateAfterCamera()
 		return;
 	}
 
+	// 店主がいない時など、羽子板をもらわずにゲームが始まったら、ここでわたす
+	if (m_hasPaddle == false)
+	{
+		GivePaddle();
+	}
+
 	// 射撃（1回だけ）
 	//  ここで撃つと、このフレームで動かした後のカメラの向きで弾が飛ぶ。
 	//  (前は Update の中で撃っていたので、1フレーム前の向きで飛んでいた。
 	//   ADS中はズームしているので、そのずれが大きく見えて、ねらった所に飛ばなかった)
 	Shot();
+
+	// 射撃のクールタイムの円ゲージ
+	UpdateCooldownRing();
 
 	// 球の更新(消えた球は、しまわれて次に使い回される)
 	for (auto& ball : m_balls)
@@ -393,13 +476,97 @@ void Player::Shot()
 
 		// クールタイムを開始(連射中は短い)
 		m_shotCooldown = (m_rapidFireTimer > 0.0f) ? RAPID_FIRE_INTERVAL : m_shotInterval;
+		m_shotCooldownTotal = m_shotCooldown;   // 円のゲージの割合に使う
 	}
 
 
 }
+
+void Player::InitCooldownRing()
+{
+	// 小さな四角を円の上に並べる(上から時計回り)
+	for (int i = 0; i < COOLDOWN_RING_NUM; i++)
+	{
+		SpriteRender& dot = m_cooldownRing[i];
+		dot.Init("Assets/sprite/white.DDS", COOLDOWN_RING_DOT, COOLDOWN_RING_DOT);
+		dot.SetPivot(Vector2(0.5f, 0.5f));
+		// 角度: 真上(90度)から、時計回りに進む
+		float deg = 90.0f - (i + 0.5f) * 360.0f / COOLDOWN_RING_NUM;
+		float rad = deg * 3.14159265f / 180.0f;
+		dot.SetPosition(Vector3(cosf(rad) * COOLDOWN_RING_RADIUS, sinf(rad) * COOLDOWN_RING_RADIUS, 0.0f));
+		// 四角を円の向きに合わせて回す(角がそろって、なめらかな円に見える)
+		Quaternion rot;
+		rot.SetRotationDegZ(deg);
+		dot.SetRotation(rot);
+		dot.SetMulColor(Vector4(0.0f, 0.0f, 0.0f, 0.0f));
+		dot.Update();
+	}
+}
+
+void Player::UpdateCooldownRing()
+{
+	const float deltaTime = 1.0f / 60.0f;
+
+	// 連射中は間隔が短すぎてチカチカするので出さない(連射のゲージは PowerUpEffect が出す)
+	const bool isRapid = (m_rapidFireTimer > 0.0f);
+
+	if (m_shotCooldown > 0.0f && isRapid == false)
+	{
+		// たまっている途中: 上から時計回りに光らせる
+		m_isCooldownRingVisible = true;
+		m_cooldownReadyTimer = 0.0f;
+		float rate = 1.0f - m_shotCooldown / m_shotCooldownTotal;   // 0.0(撃った直後) → 1.0(撃てる)
+		if (rate < 0.0f) { rate = 0.0f; }
+		int lit = (int)(rate * COOLDOWN_RING_NUM);
+		for (int i = 0; i < COOLDOWN_RING_NUM; i++)
+		{
+			if (i < lit)
+			{
+				// たまった所: 白(少し水色)
+				m_cooldownRing[i].SetMulColor(Vector4(0.85f, 0.95f, 1.0f, 0.9f));
+			}
+			else
+			{
+				// まだの所: うすい黒(どこまでたまるか分かるように)
+				m_cooldownRing[i].SetMulColor(Vector4(0.0f, 0.0f, 0.0f, 0.4f));
+			}
+			// 位置は元の円の上(たまった時の演出で広げたのを戻す)
+			float deg = 90.0f - (i + 0.5f) * 360.0f / COOLDOWN_RING_NUM;
+			float rad = deg * 3.14159265f / 180.0f;
+			m_cooldownRing[i].SetPosition(Vector3(cosf(rad) * COOLDOWN_RING_RADIUS, sinf(rad) * COOLDOWN_RING_RADIUS, 0.0f));
+			m_cooldownRing[i].Update();
+		}
+		return;
+	}
+
+	if (m_isCooldownRingVisible == false)
+	{
+		return;
+	}
+
+	// たまった: 金色に光って、少し広がりながら消える(「撃てる!」の合図)
+	m_cooldownReadyTimer += deltaTime;
+	float t = m_cooldownReadyTimer / COOLDOWN_READY_TIME;   // 0.0 → 1.0
+	if (t >= 1.0f || isRapid)
+	{
+		m_isCooldownRingVisible = false;
+		return;
+	}
+	float alpha = 1.0f - t;
+	float spread = 1.0f + 0.25f * t;
+	for (int i = 0; i < COOLDOWN_RING_NUM; i++)
+	{
+		float deg = 90.0f - (i + 0.5f) * 360.0f / COOLDOWN_RING_NUM;
+		float rad = deg * 3.14159265f / 180.0f;
+		float r = COOLDOWN_RING_RADIUS * spread;
+		m_cooldownRing[i].SetPosition(Vector3(cosf(rad) * r, sinf(rad) * r, 0.0f));
+		m_cooldownRing[i].SetMulColor(Vector4(1.0f, 0.85f, 0.3f, alpha));
+		m_cooldownRing[i].Update();
+	}
+}
 void Player::Move()
 {
-	float speed = moveSpeedRatio;
+	float speed = MOVE_SPEED;
 
 
 
@@ -454,18 +621,11 @@ void Player::Move()
 
 
 	//地面に付いていたら。
-	//(Aボタンは射撃に使うので、ジャンプはXボタンかスペースキー)
+	//(ジャンプはなくした。前は Xボタンかスペースキーで moveSpeed.y = 240.0f にしていた)
 	if (characterController.IsOnGround())
 	{
 		//重力を無くす。
 		moveSpeed.y = 0.0f;
-
-		//Xボタンかスペースキーが押されたら。
-		if (g_pad[0]->IsTrigger(enButtonX) || GameInput::IsJumpTrigger())
-		{
-			//ジャンプさせる。
-			moveSpeed.y = 240.0f;
-		}
 	}
 	//地面に付いていなかったら。
 	else
@@ -511,47 +671,35 @@ void Player::Rotation()
 	qY.SetRotationY(yaw);
 	qX.SetRotationX(pitch);
 
-	// 先に上下、次に左右の順で回転させる
+	// 先に上下、次に左右の順で回転させる(羽子板の向きは UpdatePaddleModel でこれを使う)
 	rotation = qX;
 	rotation.Multiply(qY);
-
-	// モデルに回転を反映
-	m_modelRender.SetRotation(rotation);
-}
-//ステート管理(見た目の状態）。
-void Player::ManageState()
-{
-	//地面に付いていなかったら。
-	if (characterController.IsOnGround() == false)
-	{
-		//ステートを1(ジャンプ中)にする。
-		playerState = 1;
-		//ここでManageStateの処理を終わらせる。
-		return;
-	}
-
-	//地面に付いていたら。
-	//xかzの移動速度があったら(スティックの入力があったら)。
-	if (fabsf(moveSpeed.x) >= 0.001f || fabsf(moveSpeed.z) >= 0.001f)
-	{
-		//ステートを2(歩き)にする。
-		playerState = 2;
-	}
-	//xとzの移動速度が無かったら(スティックの入力が無かったら)。
-	else
-	{
-		//ステートを0(待機)にする。
-		playerState = 0;
-	}
 }
 
 //描画処理。
 void Player::Render(RenderContext& rc)
 {
-
-	m_modelRender.Draw(rc);
-	m_XYZfontRender.Draw(rc);//座標表示
-	m_defeatedCountFont.Draw(rc);
+	// 羽子板は、店主からもらうまで出さない
+	if (m_hasPaddle)
+	{
+		m_modelRender.Draw(rc);
+	}
+	// 射撃のクールタイムの円ゲージ
+	if (m_hasPaddle && m_isCooldownRingVisible)
+	{
+		for (auto& dot : m_cooldownRing)
+		{
+			dot.Draw(rc);
+		}
+	}
+	// 撃破数と、覗くのヒント(羽子板をもらって、ゲームが始まってから出す)
+	if (m_hasPaddle)
+	{
+		m_shotIcon.Draw(rc);
+		m_adsIcon.Draw(rc);
+		m_defeatIcon.Draw(rc);
+		m_defeatedCountFont.Draw(rc);
+	}
 	m_scoreFont.Draw(rc);
 	if (m_scorePopupTimer > 0.0f)
 	{

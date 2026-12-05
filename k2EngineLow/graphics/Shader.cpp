@@ -12,6 +12,16 @@ namespace nsK2EngineLow {
 		const char* g_vsShaderModelName = "vs_5_0";	//頂点シェーダーのシェーダーモデル名。
 		const char* g_psShaderModelName = "ps_5_0";	//ピクセルシェーダーのシェーダモデル名。
 		const char* g_csShaderModelName = "cs_5_0";	//コンピュートシェーダーのシェーダーモデル名。
+
+		// コンパイル済みシェーダーのキャッシュ(ファイル名 + 関数名 + シェーダーモデル → 結果)
+		//  スプライトやモデルを Init するたびに同じ .fx をコンパイルし直すと、とても重い
+		//  (設定画面を開く・閉じる時などの処理落ちの原因)ので、2回目からはこれを使い回す。
+		//  ※キャッシュが参照を1つ持ち続けるので、ゲームが終わるまで解放されない(数が少ないので問題ない)
+		std::map<std::string, ID3DBlob*>& GetShaderCache()
+		{
+			static std::map<std::string, ID3DBlob*> cache;
+			return cache;
+		}
 	}
 	Shader::~Shader()
 	{
@@ -25,7 +35,19 @@ namespace nsK2EngineLow {
 	void Shader::Load(const char* filePath, const char* entryFuncName, const char* shaderModel)
 	{
 		Release();
-		ID3DBlob* errorBlob;
+
+		// 前にコンパイルしたものがあれば、それを使う
+		std::string cacheKey = std::string(filePath) + "|" + entryFuncName + "|" + shaderModel;
+		auto& cache = GetShaderCache();
+		auto cached = cache.find(cacheKey);
+		if (cached != cache.end()) {
+			m_blob = cached->second;
+			m_blob->AddRef();
+			m_isInited = true;
+			return;
+		}
+
+		ID3DBlob* errorBlob = nullptr;
 #ifdef K2_DEBUG
 		// Enable better shader debugging with the graphics debugging tools.
 		UINT compileFlags = D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION;
@@ -50,6 +72,11 @@ namespace nsK2EngineLow {
 				MessageBoxA(NULL, errorMessage, "シェーダーコンパイルエラー", MB_OK);
 				return;
 			}
+		}
+		if (SUCCEEDED(hr) && m_blob != nullptr) {
+			// キャッシュにも1つ参照を持たせておく
+			m_blob->AddRef();
+			cache[cacheKey] = m_blob;
 		}
 		m_isInited = true;
 	}

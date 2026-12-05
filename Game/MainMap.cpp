@@ -1,13 +1,8 @@
 ﻿#include "stdafx.h"
 #include "MainMap.h"
-#include "Game.h"
-#include "Player.h"
 
 MainMap::MainMap()
 {
-
-
-
     // マップ読み込み
     //  (前のマップ: "Assets/modelData/map.tkm")
     //  stage.tkm / yatai.tkm は Game/MapGen/gen_stage.py で作った仮モデル
@@ -32,6 +27,12 @@ MainMap::MainMap()
         m_yataiRender.GetModel().GetWorldMatrix()
     );
 
+    // 屋台の飾り(カウンターの羽子板・羽根と、店主の後ろの羽根の予備)
+    //  45個の羽根・羽子板を1つにまとめたモデル(Game/MapGen/make_yatai_decor.py で作る)
+    //  ※1つずつのモデルにすると、描く回数が多すぎて重い(FPSが30に落ちていた)
+    //    置き場所を変える時は make_yatai_decor.py をいじって作りなおす
+    m_decorRender.Init("Assets/hane_model/yatai_decor.tkm");
+    m_decorRender.Update();
 
 
     // 広場の後ろの道は張りぼて。入口を見えない壁でふさぐ
@@ -63,16 +64,10 @@ MainMap::MainMap()
         m_cloudSeaRender.Update();
     }
 
-    // 当たり判定確認
-   /* PhysicsWorld::GetInstance()->EnableDrawDebugWireFrame();*/
-
-
 }
-
 
 MainMap::~MainMap()
 {
-
 }
 
 void MainMap::Update()
@@ -89,5 +84,6 @@ void MainMap::Render(RenderContext& rc)
 {
     m_modelRender.Draw(rc);
     m_yataiRender.Draw(rc);
+    m_decorRender.Draw(rc);
     m_cloudSeaRender.Draw(rc);
 }

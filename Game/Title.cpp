@@ -113,9 +113,13 @@ bool Title::Start()
     {
         g_soundEngine->ResistWaveFileBank(0, "Assets/sound_model/oto.wav");
         g_soundEngine->ResistWaveFileBank(10, "Assets/tako_model/kami.wav");
+        // 20番: スタートの合図の鈴(Game/SoundGen/make_suzu.py で作った音)
+        g_soundEngine->ResistWaveFileBank(20, "Assets/sound_model/suzu.wav");
         GameSettings::Load();
         s_soundRegistered = true;
     }
+    // 設定画面を先に作っておく(かくしたまま。開く時に処理落ちしないように)
+    SettingsMenu::Prepare();
 
     // ---- 背景(半紙)。画面いっぱいに広げる ----
     m_background.Init(HANSHI_TEXTURE, (float)UI_SPACE_WIDTH, (float)UI_SPACE_HEIGHT);

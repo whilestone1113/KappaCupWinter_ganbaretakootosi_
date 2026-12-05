@@ -16,7 +16,7 @@ namespace
     const float PANEL_HEIGHT = 880.0f;
 
     const float FIRST_ROW_Y = 240.0f;     // 1行目の中心の高さ
-    const float ROW_SPACE = 80.0f;        // 行の間隔
+    const float ROW_SPACE = 72.0f;        // 行の間隔(「操作方法」をふやしたので、少しつめた)
     const float BUTTON_GAP = 30.0f;       // バーの行とボタンの行の間の、追加のすき間
     const float ROW_WIDTH = 980.0f;       // 選択中の帯の幅
     const float ROW_HEIGHT = 70.0f;       // 選択中の帯の高さ
@@ -63,9 +63,32 @@ namespace
         L"マウス感度",
         L"パッド感度",
         L"初期設定に戻す",
+        L"操作方法",
         L"タイトルへ戻る",
         L"閉じる",
     };
+
+    // ---- 操作方法のページ ----
+    //  ※ゲームの操作を変えたら、ここも直す(Player.cpp / GameCamera.cpp / Shopkeeper.cpp など)
+    //  ※フォント(myfile.spritefont)に無い文字を使うとエラーで止まるので、矢印などは使わない
+    const wchar_t* CONTROL_HEADS[] = { L"操作", L"キーボード・マウス", L"コントローラー" };
+    const wchar_t* CONTROL_TEXTS[][3] = {
+        { L"移動",       L"W A S D",            L"左スティック" },
+        { L"視点",       L"マウス",             L"右スティック" },
+        { L"射撃",       L"左クリック",         L"A / RT" },
+        { L"ねらう",     L"右クリック",         L"LB" },
+        { L"ダッシュ",   L"左Shift",            L"B / LT" },
+        { L"話しかける", L"左クリック / Enter", L"A" },
+        { L"設定画面",   L"Esc",                L"START" },
+    };
+    const float CONTROL_COLUMN_X[] = { -470.0f, -175.0f, 195.0f };   // 列の左はし
+    const float CONTROL_HEAD_Y = 285.0f;          // 見出しの中心の高さ
+    const float CONTROL_FIRST_ROW_Y = 200.0f;     // 1行目の中心の高さ
+    const float CONTROL_ROW_SPACE = 74.0f;        // 行の間隔
+    const float CONTROL_FONT_SCALE = 0.8f;
+    const float CONTROL_HEAD_SCALE = 0.75f;
+    const Vector4 MENU_COLOR_CONTROL_ACTION(1.0f, 0.85f, 0.3f, 1.0f);   // 操作の名前(金色)
+    const Vector4 MENU_COLOR_ROW_BACK(1.0f, 1.0f, 1.0f, 0.05f);         // 1行おきの帯
 
     float Clamp01(float v)
     {
@@ -86,6 +109,9 @@ namespace
         sprite.SetPivot(pivot);
         sprite.SetMulColor(color);
     }
+
+    // 作った設定画面(1つだけ。閉じても消さずに使い回す)
+    SettingsMenu* s_instance = nullptr;
 }
 
 void SettingsMenu::Open()
@@ -97,14 +123,81 @@ void SettingsMenu::Open()
     // すぐにフラグを立てて、このフレームからゲームを止める
     GameSettings::SetMenuOpen(true);
     GameInput::SetMouseLock(false);
-    NewGO<SettingsMenu>(MENU_PRIORITY, "settingsMenu");
+    if (s_instance == nullptr)
+    {
+        // 最初の1回だけ作る(Start で画像などを作って、そのまま開く)
+        s_instance = NewGO<SettingsMenu>(MENU_PRIORITY, "settingsMenu");
+    }
+    else
+    {
+        s_instance->Show();
+    }
+}
+
+void SettingsMenu::Prepare()
+{
+    if (s_instance == nullptr)
+    {
+        s_instance = NewGO<SettingsMenu>(MENU_PRIORITY, "settingsMenu");
+    }
+}
+
+SettingsMenu::~SettingsMenu()
+{
+    if (s_instance == this)
+    {
+        s_instance = nullptr;
+    }
+}
+
+void SettingsMenu::Show()
+{
+    // まだ画像などを作っていない(Start 前)なら、Start の最後で開くのでここでは何もしない
+    if (m_isBuilt == false)
+    {
+        return;
+    }
+    m_isOpen = true;
+    // ゲーム中に開いたか(「タイトルへ戻る」はゲーム中だけ出す)
+    m_isInGame = (FindGO<Game>("game") != nullptr);
+    // 前に開いた時の状態を残さない(毎回、一番上の項目から)
+    m_selected = 0;
+    m_frame = 0;
+    m_dragItem = -1;
+    m_hasMousePos = false;
+    SetControlsPage(false);   // ←押しっぱなしの入力などもここで消す
+    Layout();
+    Refresh();
+}
+
+void SettingsMenu::Layout()
+{
+    for (int i = 0; i < SLIDER_NUM; i++)
+    {
+        float y = GetRowY(i);
+        m_barBack[i].SetPosition(Vector3(BAR_LEFT, y, 0.0f));
+        m_barBack[i].Update();
+        m_barFill[i].SetPosition(Vector3(BAR_LEFT, y, 0.0f));
+        m_valueFont[i].SetPosition(Vector3(VALUE_X, y + FONT_HALF_HEIGHT, 0.0f));
+    }
+    // 項目名。ボタン(初期設定に戻す・タイトルへ戻る・閉じる)は真ん中にそろえる
+    for (int i = 0; i < enItemNum; i++)
+    {
+        float y = GetRowY(i) + FONT_HALF_HEIGHT;
+        if (i < SLIDER_NUM)
+        {
+            m_itemFont[i].SetPosition(Vector3(LABEL_X, y, 0.0f));
+        }
+        else
+        {
+            float width = FULL_WIDTH_CHAR * (float)wcslen(ITEM_NAMES[i]) * ITEM_FONT_SCALE;
+            m_itemFont[i].SetPosition(Vector3(-width * 0.5f, y, 0.0f));
+        }
+    }
 }
 
 bool SettingsMenu::Start()
 {
-    // ゲーム中に開いたか(「タイトルへ戻る」はゲーム中だけ出す)
-    m_isInGame = (FindGO<Game>("game") != nullptr);
-
     InitPlate(m_background, (float)UI_SPACE_WIDTH, (float)UI_SPACE_HEIGHT, Vector2(0.5f, 0.5f), MENU_COLOR_BACKGROUND);
     m_background.SetPosition(Vector3::Zero);
     m_background.Update();
@@ -115,21 +208,13 @@ bool SettingsMenu::Start()
 
     InitPlate(m_cursor, ROW_WIDTH, ROW_HEIGHT, Vector2(0.5f, 0.5f), MENU_COLOR_CURSOR);
 
+    // (位置は Layout() で合わせる)
     for (int i = 0; i < SLIDER_NUM; i++)
     {
-        float y = GetRowY(i);
-
         InitPlate(m_barBack[i], BAR_WIDTH, BAR_HEIGHT, Vector2(0.0f, 0.5f), MENU_COLOR_BAR_BACK);
-        m_barBack[i].SetPosition(Vector3(BAR_LEFT, y, 0.0f));
-        m_barBack[i].Update();
-
         InitPlate(m_barFill[i], BAR_WIDTH, BAR_HEIGHT, Vector2(0.0f, 0.5f), MENU_COLOR_BAR_FILL);
-        m_barFill[i].SetPosition(Vector3(BAR_LEFT, y, 0.0f));
-
         InitPlate(m_barKnob[i], KNOB_WIDTH, KNOB_HEIGHT, Vector2(0.5f, 0.5f), MENU_COLOR_KNOB);
-
         m_valueFont[i].SetScale(ITEM_FONT_SCALE);
-        m_valueFont[i].SetPosition(Vector3(VALUE_X, y + FONT_HALF_HEIGHT, 0.0f));
     }
 
     // 見出し
@@ -138,21 +223,11 @@ bool SettingsMenu::Start()
     m_titleFont.SetScale(titleScale);
     m_titleFont.SetPosition(Vector3(-FULL_WIDTH_CHAR * 2.0f * titleScale * 0.5f, 390.0f, 0.0f));
 
-    // 項目名。ボタン(初期設定に戻す・タイトルへ戻る・閉じる)は真ん中にそろえる
+    // 項目名(位置は Layout() で合わせる)
     for (int i = 0; i < enItemNum; i++)
     {
-        float y = GetRowY(i) + FONT_HALF_HEIGHT;
         m_itemFont[i].SetText(ITEM_NAMES[i]);
         m_itemFont[i].SetScale(ITEM_FONT_SCALE);
-        if (i < SLIDER_NUM)
-        {
-            m_itemFont[i].SetPosition(Vector3(LABEL_X, y, 0.0f));
-        }
-        else
-        {
-            float width = FULL_WIDTH_CHAR * (float)wcslen(ITEM_NAMES[i]) * ITEM_FONT_SCALE;
-            m_itemFont[i].SetPosition(Vector3(-width * 0.5f, y, 0.0f));
-        }
     }
 
     // 操作の案内
@@ -165,8 +240,81 @@ bool SettingsMenu::Start()
     // 全角42文字 + 半角10文字くらい
     m_guideFont.SetPosition(Vector3(-(FULL_WIDTH_CHAR * 42.0f + 22.0f * 10.0f) * guideScale * 0.5f, -375.0f, 0.0f));
 
-    Refresh();
+    // 操作方法のページ
+    InitControlsPage();
+
+    // 開くために作ったのなら、そのまま開く(Prepare() で先に作っただけなら、かくしておく)
+    m_isBuilt = true;
+    if (GameSettings::IsMenuOpen())
+    {
+        Show();
+    }
     return true;
+}
+
+void SettingsMenu::InitControlsPage()
+{
+    // 見出し(操作 / キーボード・マウス / コントローラー)
+    for (int c = 0; c < CONTROL_COLUMN_NUM; c++)
+    {
+        m_controlHeadFont[c].SetText(CONTROL_HEADS[c]);
+        m_controlHeadFont[c].SetScale(CONTROL_HEAD_SCALE);
+        m_controlHeadFont[c].SetColor(MENU_COLOR_GUIDE);
+        m_controlHeadFont[c].SetPosition(Vector3(CONTROL_COLUMN_X[c], CONTROL_HEAD_Y + FONT_HALF_HEIGHT * CONTROL_HEAD_SCALE, 0.0f));
+    }
+    // 見出しの下の線
+    InitPlate(m_controlHeadLine, ROW_WIDTH, 3.0f, Vector2(0.5f, 0.5f), MENU_COLOR_BAR_FILL);
+    m_controlHeadLine.SetPosition(Vector3(0.0f, (CONTROL_HEAD_Y + CONTROL_FIRST_ROW_Y) * 0.5f, 0.0f));
+    m_controlHeadLine.Update();
+
+    // 操作の行
+    for (int r = 0; r < CONTROL_ROW_NUM; r++)
+    {
+        float y = CONTROL_FIRST_ROW_Y - CONTROL_ROW_SPACE * (float)r;
+        for (int c = 0; c < CONTROL_COLUMN_NUM; c++)
+        {
+            FontRender& font = m_controlFont[r][c];
+            font.SetText(CONTROL_TEXTS[r][c]);
+            font.SetScale(CONTROL_FONT_SCALE);
+            font.SetColor(c == 0 ? MENU_COLOR_CONTROL_ACTION : MENU_COLOR_TEXT);
+            font.SetPosition(Vector3(CONTROL_COLUMN_X[c], y + FONT_HALF_HEIGHT * CONTROL_FONT_SCALE, 0.0f));
+        }
+        // 1行おきに、うすい帯を敷く
+        InitPlate(m_controlRowBack[r], ROW_WIDTH, CONTROL_ROW_SPACE - 6.0f, Vector2(0.5f, 0.5f),
+            (r % 2 == 0) ? MENU_COLOR_ROW_BACK : Vector4(0.0f, 0.0f, 0.0f, 0.0f));
+        m_controlRowBack[r].SetPosition(Vector3(0.0f, y, 0.0f));
+        m_controlRowBack[r].Update();
+    }
+
+    // 「もどる」の案内(全角8文字 + 半角13文字くらい)
+    const float guideScale = 0.6f;
+    m_controlGuideFont.SetText(L"Esc / Bボタン / クリック：設定にもどる");
+    m_controlGuideFont.SetScale(guideScale);
+    m_controlGuideFont.SetColor(MENU_COLOR_GUIDE);
+    m_controlGuideFont.SetPosition(Vector3(-(FULL_WIDTH_CHAR * 8.0f + 22.0f * 13.0f) * guideScale * 0.5f, -375.0f, 0.0f));
+}
+
+void SettingsMenu::SetControlsPage(bool isOpen)
+{
+    m_isControlsPage = isOpen;
+    // 見出しを「操作方法」/「設定」に切りかえる(真ん中にそろえる)
+    const float titleScale = 1.6f;
+    const wchar_t* title = isOpen ? L"操作方法" : L"設定";
+    m_titleFont.SetText(title);
+    m_titleFont.SetPosition(Vector3(-FULL_WIDTH_CHAR * (float)wcslen(title) * titleScale * 0.5f, 390.0f, 0.0f));
+    // ページを切りかえた時に、ドラッグ中のバーや押しっぱなしの入力が残らないようにする
+    m_dragItem = -1;
+    m_holdUp = m_holdDown = m_holdLeft = m_holdRight = 0.0f;
+}
+
+void SettingsMenu::UpdateControlsPage()
+{
+    // Esc・B・START・クリック・Enter・A のどれでも、設定のページにもどる
+    if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonB) || GameInput::IsPadTrigger(enButtonStart)
+        || GameInput::IsClickTrigger() || GameInput::IsMenuDecideTrigger() || GameInput::IsPadTrigger(enButtonA))
+    {
+        SetControlsPage(false);
+    }
 }
 
 bool SettingsMenu::IsItemEnabled(int item) const
@@ -197,6 +345,11 @@ float SettingsMenu::GetRowY(int item) const
 
 void SettingsMenu::Update()
 {
+    // 閉じている(かくしている)間は何もしない
+    if (m_isOpen == false)
+    {
+        return;
+    }
     m_frame++;
 
     // 開いた瞬間のボタン(Escなど)で、すぐ閉じないようにする
@@ -208,6 +361,13 @@ void SettingsMenu::Update()
         return;
     }
 
+    // 操作方法のページを出している間は、もどる入力だけ見る
+    if (m_isControlsPage)
+    {
+        UpdateControlsPage();
+        return;
+    }
+
     // 閉じる
     if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonB) || GameInput::IsPadTrigger(enButtonStart))
     {
@@ -216,10 +376,10 @@ void SettingsMenu::Update()
     }
 
     UpdateMouse();
-    if (IsDead()) { return; }   // マウスで「閉じる」を押した
+    if (m_isOpen == false) { return; }   // マウスで「閉じる」を押した
 
     UpdateKeyAndPad();
-    if (IsDead()) { return; }
+    if (m_isOpen == false) { return; }
 
     Refresh();
 }
@@ -377,6 +537,9 @@ void SettingsMenu::Decide()
     case enItemReset:
         GameSettings::ResetToDefault();
         break;
+    case enItemControls:
+        SetControlsPage(true);
+        break;
     case enItemTitle:
         ReturnToTitle();
         break;
@@ -498,14 +661,15 @@ void SettingsMenu::Close()
     {
         GameInput::SetMouseLock(true);
     }
-    DeleteGO(this);
+    // 消さずにかくすだけ(次に開く時に作り直さなくてすむ)
+    m_isOpen = false;
 }
 
 void SettingsMenu::ReturnToTitle()
 {
     GameSettings::Save();
     GameSettings::SetMenuOpen(false);
-    DeleteGO(this);
+    m_isOpen = false;
 
     // インゲームを片づけて、タイトルを出す
     Game* game = FindGO<Game>("game");
@@ -517,8 +681,31 @@ void SettingsMenu::ReturnToTitle()
 
 void SettingsMenu::Render(RenderContext& rc)
 {
+    if (m_isOpen == false)
+    {
+        return;
+    }
     m_background.Draw(rc);
     m_panel.Draw(rc);
+
+    // 操作方法のページ
+    if (m_isControlsPage)
+    {
+        m_titleFont.Draw(rc);
+        for (auto& back : m_controlRowBack) { back.Draw(rc); }
+        m_controlHeadLine.Draw(rc);
+        for (auto& font : m_controlHeadFont) { font.Draw(rc); }
+        for (int r = 0; r < CONTROL_ROW_NUM; r++)
+        {
+            for (int c = 0; c < CONTROL_COLUMN_NUM; c++)
+            {
+                m_controlFont[r][c].Draw(rc);
+            }
+        }
+        m_controlGuideFont.Draw(rc);
+        return;
+    }
+
     m_cursor.Draw(rc);
 
     for (int i = 0; i < SLIDER_NUM; i++)

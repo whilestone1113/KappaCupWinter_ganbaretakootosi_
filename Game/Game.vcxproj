@@ -237,7 +237,6 @@
     <ClCompile Include="Shopkeeper.cpp" />
     <ClCompile Include="ControlHint.cpp" />
     <ClCompile Include="Result.cpp" />
-    <ClCompile Include="Reticle.cpp" />
     <ClCompile Include="SettingsMenu.cpp" />
     <ClCompile Include="TrajectoryLine.cpp" />
     <ClCompile Include="stdafx.cpp">
@@ -262,7 +261,6 @@
     <ClInclude Include="Shopkeeper.h" />
     <ClInclude Include="ControlHint.h" />
     <ClInclude Include="Result.h" />
-    <ClInclude Include="Reticle.h" />
     <ClInclude Include="SettingsMenu.h" />
     <ClInclude Include="TrajectoryLine.h" />
     <ClInclude Include="stdafx.h" />

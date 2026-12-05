@@ -7,7 +7,6 @@
 std::vector<Enemy*> Enemy::s_enemyList;
 bool Enemy::s_abilityFlag = false;
 int Enemy::s_defeatedCount = 0;
-int Enemy::s_escapedCount = 0;
 int Enemy::s_defeatedCountByType[Enemy::enTypeNum] = {};
 int Enemy::s_score = 0;
 float Enemy::s_difficulty = 0.0f;
@@ -127,6 +126,8 @@ void Enemy::SetEnemyType(EnemyType type)
     // 拡大した分だけ、当たり判定も大きくする
     m_bodyHalf = Vector3(half.x * scale, half.y * scale, half.z * scale);
     m_bodyOffset = Vector3(offset.x * scale, offset.y * scale, offset.z * scale);
+    // 当たり判定の箱がすっぽり入る球の半径(凧の位置が中心。IsHit で先にふるい落とすのに使う)
+    m_boundRadius = m_bodyOffset.Length() + m_bodyHalf.Length();
 }
 
 bool Enemy::Start()
@@ -268,7 +269,6 @@ void Enemy::Update()
             m_basePosition.y += ESCAPE_SPEED * m_kiteSpeedRate * deltaTime;
             if (m_basePosition.y >= ESCAPE_Y)
             {
-                s_escapedCount++;
                 Deactivate();
                 return;
             }
@@ -389,6 +389,17 @@ void Enemy::Render(RenderContext& rc)
 
 bool Enemy::IsHit(const Vector3& point, float radius) const
 {
+    // まず、凧のまわりの大きな球より遠ければ、当たらない(軽い計算で先にふるい落とす)
+    //  (予測線が1フレームに何千回も呼ぶので、細かい計算は近い時だけにする)
+    {
+        Vector3 toPoint = point - m_position;
+        float bound = m_boundRadius + radius;
+        if (toPoint.LengthSq() > bound * bound)
+        {
+            return false;
+        }
+    }
+
     // 凧の向きに合わせた3本の軸
     Vector3 ax(1.0f, 0.0f, 0.0f);
     Vector3 ay(0.0f, 1.0f, 0.0f);
@@ -421,6 +432,21 @@ bool Enemy::IsHit(const Vector3& point, float radius) const
 
 bool Enemy::IsCrossLine(const Vector3& start, const Vector3& end) const
 {
+    // まず、線が凧のまわりの大きな球から遠ければ、通らない(軽い計算で先にふるい落とす)
+    {
+        Vector3 line = end - start;
+        Vector3 toCenter = m_position - start;
+        float lenSq = line.LengthSq();
+        float t = (lenSq > 0.0001f) ? toCenter.Dot(line) / lenSq : 0.0f;
+        t = fmaxf(0.0f, fminf(t, 1.0f));
+        Vector3 nearest = start + line * t;   // 線の上で、凧に一番近い点
+        Vector3 diff = m_position - nearest;
+        if (diff.LengthSq() > m_boundRadius * m_boundRadius)
+        {
+            return false;
+        }
+    }
+
     // 凧の向きに合わせた3本の軸(IsHit と同じ)
     Vector3 axis[3] = {
         Vector3(1.0f, 0.0f, 0.0f),

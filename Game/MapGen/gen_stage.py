@@ -38,6 +38,7 @@ MOUNTAIN_R = 7500.0      # この半径で山の高さが最大
 MOUNTAIN_H = 5200.0      # 谷底から山頂までの高さ
 SNOW_Y = 2600.0          # これより高い所は雪
 GRASS_MAX_Y = 600.0      # 草が生えるのはこの高さまで(それより上の山は岩)
+GRASS_MIN_NY = 0.85      # 面の上向きの強さ(法線のy)がこれより大きい、ゆるい地面だけ草(約32度まで)
 WORLD = 12000.0          # 地形の端(スカイの半径20000の内側に収める)
 
 # 広場の後ろ(+X側)の山に切りこんだ道(張りぼて。入口は見えない壁でふさぐ)
@@ -135,6 +136,10 @@ def make_textures():
     sign("たこ焼き", (250, 240, 200), (170, 20, 20), "st_sign_yaki.dds")
     sign("わたあめ", (255, 225, 235), (200, 40, 110), "st_sign_wata.dds")
 
+    # カウンターに飾る得点表(凧の種類ごとのポイント)
+    #  ★ポイントを変えたら、ここも Enemy.cpp の POINT_〇〇 に合わせて作りなおす
+    make_scoreboard_texture()
+
     # 提灯(赤 + 上下の黒帯 + 祭)
     im = Image.new("RGB", (512, 256), (215, 35, 30))
     d = ImageDraw.Draw(im)
@@ -179,6 +184,124 @@ def make_textures():
     im = Image.fromarray(np.stack([np.clip(38 + a, 0, 255), np.clip(34 + a, 0, 255),
                                    np.clip(34 + a, 0, 255)], -1).astype(np.uint8), "RGB")
     save_dds(im, "st_sumi.dds")
+
+
+SCOREBOARD_ROWS = [      # (凧の種類, ポイント, ロード画面の凧の絵の切り抜き(左, 上, 右, 下))
+    #  ※ポイントは Enemy.cpp の POINT_〇〇 と同じにする
+    #  ※切り抜きは「ロード画面 1920×1080@2x.png」(3840×2160)の上の座標。カードの凧(四角い所)だけ
+    ("ノーマル", 100, (294, 390, 684, 780)),
+    ("スピード", 150, (1008, 390, 1398, 780)),
+    ("タンク", 200, (1722, 390, 2112, 780)),
+    ("能力付与", 100, (2433, 390, 2823, 780)),
+    ("？？？", 3000, (3060, 384, 3630, 992)),    # ボス。正体はひみつにして、絵もシルエット(影)だけ見せる
+]
+BOSS_ROW = len(SCOREBOARD_ROWS) - 1           # ボスの行(いちばん下)
+LOADING_IMAGE = os.path.join(OUT, "ロード画面 1920×1080@2x.png")
+CARD_BG = (231, 218, 192)                     # カードの地の色(切り抜く時に消す)
+BOSS_BADGE = (3045, 360, 3150, 470)           # ボスのカードの「伍」の札(凧の左上の角に重なっている)
+BOSS_CORNER = (3086, 421)                     # ボスの凧の左上の角(札の下にかくれている所)
+BOSS_CENTER = (3349, 698)                     # ボスの凧のまん中(バツの線が交わる所)
+BOSS_TOP_SLOPE = -0.0456                      # ボスの凧の上の辺のかたむき(右へ1進むと何下がるか)
+SCOREBOARD_ICON = 56                          # 得点表の凧のアイコンの大きさ(px)
+
+
+def kite_icon(src, box, size):
+    """ロード画面の凧の絵を切り抜いて、カードの地の色を透明にした size×size の画像を返す"""
+    a = np.asarray(src.crop(box)).astype(np.float32)
+    dist = np.linalg.norm(a[:, :, :3] - np.array(CARD_BG, np.float32), axis=-1)
+    a[:, :, 3] = np.minimum(a[:, :, 3], np.clip((dist - 18.0) / 30.0, 0, 1) * 255)
+    h, w = a.shape[:2]
+    if box == SCOREBOARD_ROWS[-1][2]:
+        # ボス: 札の下にかくれた凧の左上の角を、まわりの色でかき足す
+        full = np.asarray(src).astype(np.float32)
+        cx, cy = BOSS_CORNER
+        left_col = full[cy + 180, cx + 25].copy()      # 左の三角の色
+        top_col = full[cy + 20, cx + 220].copy()       # 上の三角の色
+        line_col = full[cy + 180, cx + 3].copy()       # ふちの線の色
+        diag = (BOSS_CENTER[1] - cy) / (BOSS_CENTER[0] - cx)
+        for yy in range(max(0, BOSS_BADGE[1] - box[1]), min(h, BOSS_BADGE[3] - box[1])):
+            for xx in range(max(0, BOSS_BADGE[0] - box[0]), min(w, BOSS_BADGE[2] - box[0])):
+                X, Y = xx + box[0], yy + box[1]
+                top_y = cy + (X - cx) * BOSS_TOP_SLOPE        # 上の辺
+                if X < cx or Y < top_y:
+                    a[yy, xx, 3] = 0                          # 凧の外
+                    continue
+                if X - cx < 5 or Y - top_y < 5:
+                    c = line_col                              # ふちの線
+                elif abs((Y - cy) - (X - cx) * diag) < 3:
+                    c = line_col                              # バツの線
+                elif (Y - cy) > (X - cx) * diag:
+                    c = left_col
+                else:
+                    c = top_col
+                a[yy, xx, :3] = c[:3]
+                a[yy, xx, 3] = 255
+    else:
+        # 凧の下の、足(灰色の棒)の上はしを消す(凧はどれも色つきなので、色のない灰色だけ消す)
+        rgb = a[:, :, :3]
+        gray = (rgb.max(-1) - rgb.min(-1) < 14) & (rgb.mean(-1) > 130)
+        gray[: int(h * 0.8)] = False
+        a[gray, 3] = 0
+    ic = Image.fromarray(a.astype(np.uint8), "RGBA")
+    # 縦横の比はそのままで、size の四角に入れる(透明なふちの色がにじまないよう RGBa で縮める)
+    w, h = ic.size
+    s = size / max(w, h)
+    ic = ic.convert("RGBa").resize((max(1, round(w * s)), max(1, round(h * s))), Image.LANCZOS).convert("RGBA")
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(ic, ((size - ic.size[0]) // 2, (size - ic.size[1]) // 2))
+    return out
+
+
+def make_scoreboard_texture():
+    """得点表(和紙に筆文字。上に赤い「得点表」、下に凧の種類とポイント)"""
+    size = 512
+    rng = np.random.default_rng(7)
+    # 和紙(少しざらざら)
+    a = 238 + rng.normal(0, 4, (size, size))
+    paper = np.stack([np.clip(a + 6, 0, 255), np.clip(a + 1, 0, 255), np.clip(a - 14, 0, 255)], -1)
+    im = Image.fromarray(paper.astype(np.uint8), "RGB")
+    d = ImageDraw.Draw(im)
+    ink = (25, 20, 20)
+    red = (185, 25, 25)
+
+    # 見出し「得点表」
+    f = font(96)
+    t = "得点表"
+    bb = d.textbbox((0, 0), t, font=f)
+    d.text(((size - (bb[2] - bb[0])) / 2 - bb[0], 34 - bb[1]), t, font=f, fill=red)
+    # 見出しの下の赤い二重線
+    d.rectangle([40, 150, size - 41, 155], fill=red)
+    d.rectangle([40, 162, size - 41, 164], fill=red)
+
+    # 凧の絵のアイコン(左) + 種類(左そろえ)と、ポイント(右そろえ)
+    f = font(50)
+    top, step = 186, 64
+    src = Image.open(LOADING_IMAGE).convert("RGBA")
+    name_x = 40 + SCOREBOARD_ICON + 12        # 名前の左はし(アイコンの右)
+    for i, (name, pt, box) in enumerate(SCOREBOARD_ROWS):
+        y = top + i * step
+        bb = d.textbbox((0, 0), name, font=f)
+        # アイコンは、文字の高さのまん中にそろえる
+        cy = y + (bb[3] - bb[1]) / 2
+        ic = kite_icon(src, box, SCOREBOARD_ICON)
+        if i == BOSS_ROW:
+            # ボスはシルエットだけ(形はわかるが、色や顔はかくす)
+            sil = np.asarray(ic).copy()
+            sil[:, :, :3] = (45, 40, 40)
+            ic = Image.fromarray(sil, "RGBA")
+        base = im.convert("RGBA")
+        base.alpha_composite(ic, (40, int(cy - SCOREBOARD_ICON / 2)))
+        im.paste(base.convert("RGB"))
+        d = ImageDraw.Draw(im)
+        d.text((name_x - bb[0], y - bb[1]), name, font=f, fill=ink)
+        s = f"{pt}点"
+        bb = d.textbbox((0, 0), s, font=f)
+        d.text((size - 48 - (bb[2] - bb[0]) - bb[0], y - bb[1]), s, font=f, fill=red if i == BOSS_ROW else ink)
+        # 行の間の点線
+        if i < len(SCOREBOARD_ROWS) - 1:
+            for x in range(48, size - 48, 14):
+                d.rectangle([x, y + step - 8, x + 6, y + step - 7], fill=(170, 155, 130))
+    save_dds(im, "st_scoreboard.dds")
 
 
 # ---------------------------------------------------------------------------
@@ -353,7 +476,8 @@ def build_stage():
             ids = [mesh.add_vert(tuple(p), (p[2] / UVS, p[0] / UVS)) for p in P]
             mesh.add_tri(ROAD, *ids)
             return
-        if n[1] > 0.6 and avg_y < GRASS_MAX_Y:
+        # 草はゆるい地面だけ(急な斜面まで草にすると、崖に緑の帯が出て浮くので岩にする)
+        if n[1] > GRASS_MIN_NY and avg_y < GRASS_MAX_Y:
             mesh.add_tri(GRASS, grass_vert(*ia), grass_vert(*ib), grass_vert(*ic))
             return
         mat = SNOW if (avg_y >= SNOW_Y and n[1] > 0.35) else ROCK
@@ -465,8 +589,10 @@ def build_yatai():
     mats = ["wood.dds", "st_kohaku.dds", "st_noren.dds", "st_chochin.dds",
             "st_stripe_red.dds", "st_stripe_blue.dds", "st_stripe_orange.dds",
             "st_sign_tako.dds", "st_sign_yaki.dds", "st_sign_wata.dds",
-            "st_shu.dds", "st_sumi.dds"]
+            "st_shu.dds", "st_sumi.dds", "st_scoreboard.dds"]
     WOOD, KOHAKU, NOREN, CHOCHIN, S_RED, S_BLUE, S_ORANGE, G_TAKO, G_YAKI, G_WATA = range(10)
+    SHU = mats.index("st_shu.dds")
+    SCORE = mats.index("st_scoreboard.dds")
     mesh = Mesh(mats)
 
     def stall(zc, stripe, sign, half_w=210.0):
@@ -482,9 +608,9 @@ def build_yatai():
         for px in (fx, bx):
             for pz in (z0, z1):
                 box(mesh, WOOD, (px - 5, 0, pz - 5), (px + 5, 280, pz + 5), tile=60)
-        # 前の梁と看板(看板はプレイヤー側 = +X 面)
+        # 前の梁と看板(看板はお客さん側 = -X 面。前は +X 面(店の中側)だった)
         box(mesh, WOOD, (fx - 6, 262, z0), (fx + 6, 280, z1), tile=60)
-        box(mesh, WOOD, (fx + 4, 205, zc - 160), (fx + 12, 262, zc + 160), face_mats={"+x": sign}, tile=None)
+        box(mesh, WOOD, (fx + 4, 205, zc - 160), (fx + 12, 262, zc + 160), face_mats={"-x": sign}, tile=None)
         # 後ろの梁
         box(mesh, WOOD, (bx - 6, 262, z0), (bx + 6, 300, z1), tile=60)
         # 屋根(谷側が低い、ななめのテント)
@@ -501,10 +627,29 @@ def build_yatai():
         # 横の、のれん
         for pz in (z0, z1):
             box(mesh, NOREN, (fx + 6, 170, pz - 2), (bx - 6, 262, pz + 2), tile=None)
-        # 提灯
-        for k in range(4):
+        # 提灯(左右のはしの2つだけ。前はまん中にも2つあった)
+        for k in (0, 3):
             lz = zc - half_w * 0.75 + k * (half_w * 1.5 / 3)
             lantern(mesh, CHOCHIN, WOOD, (fx - 30, 215, lz), 14, 34)
+
+        # ---- カウンターの上の飾り ----
+        #  カウンターの上: x = fx-8 〜 fx+55、高さ y = 36。お客さん側は -X
+        #  羽子板と羽根のモデルは、ここで作る台の上に MainMap.cpp で置く
+        #  (屋台を回したあとの位置: ゲーム x = 690 - z、ゲーム z = 950 + x + 32.5)
+        top = 36.0
+        # 得点表(右がわ。お客さんのほうを向いて立てる)
+        sz0, sz1 = zc + 116, zc + 184
+        box(mesh, WOOD, (fx + 31, 42, sz0), (fx + 35, 108, sz1), tile=40)                      # わく
+        box(mesh, WOOD, (fx + 30, 45, sz0 + 3), (fx + 31, 105, sz1 - 3), face_mats={"-x": SCORE}, tile=None)  # 紙
+        for pz in (sz0 + 8, sz1 - 18):                                                         # 足
+            box(mesh, WOOD, (fx + 15, top, pz), (fx + 49, 42, pz + 10), tile=40)
+        # 羽子板を立てる台(まん中より少し右。羽子板2本)
+        box(mesh, WOOD, (fx + 15, top, zc + 20), (fx + 35, top + 8, zc + 80), tile=40)
+        # 羽根をのせる朱色のおぼん(まん中より少し左)
+        box(mesh, SHU, (fx + 10, top, zc - 100), (fx + 40, top + 2.5, zc - 40), tile=None)
+        for (a, b) in (((fx + 10, zc - 100), (fx + 12, zc - 40)), ((fx + 38, zc - 100), (fx + 40, zc - 40)),
+                       ((fx + 10, zc - 100), (fx + 40, zc - 98)), ((fx + 10, zc - 42), (fx + 40, zc - 40))):
+            box(mesh, SHU, (a[0], top, a[1]), (b[0], top + 5, b[1]), tile=None)                 # ふち
 
     # プレイヤーの屋台(凧落とし屋)だけを置く
     #  stall() は「崖のふちで谷(-X)を向く」形で作るので、別のメッシュで作ってから
@@ -517,9 +662,46 @@ def build_yatai():
     merge_rotated(whole, mesh, local_cx, YATAI_CENTER_X, YATAI_CENTER_Z)
     mesh = whole
 
+    # 店主の後ろの、羽根の予備(台と木箱。羽根のモデルは MainMap.cpp で箱の中に立てる)
+    spare_hane_stock(mesh, WOOD)
+
     road_props(mesh, WOOD, CHOCHIN, mats.index("st_shu.dds"), mats.index("st_sumi.dds"))
     mountain_lanterns(mesh, WOOD, CHOCHIN)
     return mesh
+
+
+# 店主の後ろの、羽根の予備を置く台と木箱(ゲーム座標。店主は (800, 0, 905) で -Z を向いている)
+#  ★ここを動かしたら MainMap.cpp の SPARE_〇〇 も合わせる
+SPARE_TABLE = (730.0, 1045.0, 890.0, 1100.0)    # 台の上の面 (x0, z0, x1, z1)
+SPARE_TABLE_Y = 60.0                            # 台の高さ
+SPARE_CRATES = [(745.0, 805.0), (815.0, 875.0)] # 台の上の木箱(x0, x1)。z は 1065〜1095
+SPARE_CRATE_Z = (1065.0, 1095.0)
+SPARE_CRATE_H = 15.0                            # 木箱の高さ(羽根が上に出るよう低め)
+SPARE_CRATE_WALL = 2.0                          # 木箱の板の厚さ
+SPARE_CRATE_FLOOR = 1.5                         # 木箱の底の板の厚さ
+
+
+def spare_hane_stock(mesh, WOOD):
+    x0, z0, x1, z1 = SPARE_TABLE
+    y = SPARE_TABLE_Y
+    # 台(天板 + 足4本)
+    box(mesh, WOOD, (x0, y - 4, z0), (x1, y, z1), tile=60)
+    for px in (x0 + 3, x1 - 7):
+        for pz in (z0 + 3, z1 - 7):
+            box(mesh, WOOD, (px, 0, pz), (px + 4, y - 4, pz + 4), tile=60)
+    # 台の上の、ふたのない木箱(羽根を立てて入れる)
+    cz0, cz1 = SPARE_CRATE_Z
+    w, h = SPARE_CRATE_WALL, SPARE_CRATE_H
+    for (cx0, cx1) in SPARE_CRATES:
+        box(mesh, WOOD, (cx0, y, cz0), (cx1, y + SPARE_CRATE_FLOOR, cz1), tile=40)   # 底
+        box(mesh, WOOD, (cx0, y, cz0), (cx1, y + h, cz0 + w), tile=40)               # 前
+        box(mesh, WOOD, (cx0, y, cz1 - w), (cx1, y + h, cz1), tile=40)               # 後ろ
+        box(mesh, WOOD, (cx0, y, cz0), (cx0 + w, y + h, cz1), tile=40)               # 左
+        box(mesh, WOOD, (cx1 - w, y, cz0), (cx1, y + h, cz1), tile=40)               # 右
+    # 台の下の、ふたをした在庫の箱(2つ + 上に1つ)
+    box(mesh, WOOD, (745, 0, 1062), (805, 26, 1092), tile=40)
+    box(mesh, WOOD, (815, 0, 1062), (875, 26, 1092), tile=40)
+    box(mesh, WOOD, (770, 26, 1066), (840, 48, 1090), tile=40)
 
 
 def merge_rotated(dst, src, local_cx, cx, cz):

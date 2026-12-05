@@ -14,8 +14,13 @@ class SettingsMenu : public IGameObject
 {
 public:
     // 設定画面を開く(もう開いていたら何もしない)
+    //  ※画像などを作るのは最初の1回だけ。閉じても消さずにかくしておき、次はそれをまた出す
+    //   (開くたびに作り直すと、開く・閉じる時に処理落ちするため)
     static void Open();
+    // 開かずに、先に作っておくだけ(タイトル画面で呼ぶ。最初に開く時も処理落ちしないように)
+    static void Prepare();
 
+    ~SettingsMenu();
     bool Start();
     void Update();
     void Render(RenderContext& rc);
@@ -28,12 +33,15 @@ private:
         enItemMouseSensitivity, // マウス感度
         enItemPadSensitivity,   // パッド感度
         enItemReset,            // 初期設定に戻す
+        enItemControls,         // 操作方法(別のページで、キーボードとコントローラーの操作を見せる)
         enItemTitle,            // タイトルへ戻る(ゲーム中だけ)
         enItemClose,            // 閉じる
         enItemNum
     };
     static constexpr int SLIDER_NUM = enItemReset;   // バーで値を変える項目の数
 
+    void Show();                            // 開いた時の状態にもどして出す
+    void Layout();                          // 項目の位置を合わせる(ゲーム中かどうかで行がかわる)
     void Close();
     void ReturnToTitle();                   // ゲームをやめてタイトルへ
     bool IsItemEnabled(int item) const;     // その項目を出しているか
@@ -50,6 +58,20 @@ private:
 
     float GetRowY(int item) const;
 
+    // ---- 操作方法のページ ----
+    void InitControlsPage();
+    void SetControlsPage(bool isOpen);      // 操作方法のページを開く / 設定にもどる
+    void UpdateControlsPage();
+
+    static constexpr int CONTROL_ROW_NUM = 7;      // 操作の行の数
+    static constexpr int CONTROL_COLUMN_NUM = 3;   // 操作 / キーボード・マウス / コントローラー
+    bool m_isControlsPage = false;                 // 操作方法のページを出しているか
+    FontRender m_controlHeadFont[CONTROL_COLUMN_NUM];
+    FontRender m_controlFont[CONTROL_ROW_NUM][CONTROL_COLUMN_NUM];
+    SpriteRender m_controlHeadLine;                // 見出しの下の線
+    SpriteRender m_controlRowBack[CONTROL_ROW_NUM];// 1行おきのうすい帯(読みやすくする)
+    FontRender m_controlGuideFont;                 // 「もどる」の案内
+
 private:
     SpriteRender m_background;                   // 画面全体を暗くする
     SpriteRender m_panel;                        // 真ん中の板
@@ -63,6 +85,8 @@ private:
     FontRender m_valueFont[SLIDER_NUM];
     FontRender m_guideFont;
 
+    bool  m_isBuilt = false;    // Start で画像などを作り終わったか
+    bool  m_isOpen = false;     // 出しているか(閉じている間は何もしない)
     bool  m_isInGame = false;   // ゲーム中に開いたか
     int   m_selected = 0;       // 選んでいる項目
     int   m_frame = 0;          // 開いてからのフレーム数

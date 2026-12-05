@@ -21,9 +21,14 @@ private:
     // 何フレーム分ごとに点を置くか(小さいほど点が細かくなる)
     static constexpr int DOT_STEP = 2;
 
+    // 弾が消えるまでのフレーム数(+ 少し余分)
+    static constexpr int MAX_STEPS = (int)(Ball::LIFE_TIME / Ball::DELTA_TIME) + 2;
+
     // 点の最大数(弾が消えるまでのフレーム数 ÷ DOT_STEP)
-    static constexpr int MAX_DOTS =
-        (int)(Ball::LIFE_TIME / Ball::DELTA_TIME) / DOT_STEP + 2;
+    static constexpr int MAX_DOTS = MAX_STEPS / DOT_STEP + 2;
+
+    // 地面や壁との当たり(重いレイ判定)を、何フレーム分まとめて1本の線で調べるか
+    static constexpr int RAY_CHUNK = 4;
 
     // ワールド座標の点を画面に置く。画面の後ろならfalse
     bool PlaceSprite(SpriteRender& sprite, const Vector3& worldPos, float baseScale);

@@ -3,7 +3,6 @@
 #include "Player.h"
 #include "GameCamera.h"
 #include "MainMap.h"
-#include "Reticle.h"
 #include "PowerUpEffect.h"
 #include "Shopkeeper.h"
 #include "Enemy.h"
@@ -24,28 +23,17 @@ bool Game::Start()
 
 	// マウスで視点を動かせるように、マウスを画面に閉じ込める
 	GameInput::SetMouseLock(true);
-	//当たり判定可視化
-	//PhysicsWorld::GetInstance()->EnableDrawDebugWireFrame();
-
 
 	//プレイヤーのオブジェクトを作る。
 	player = NewGO<Player>(0, "player");
 
-
-	// 次のGamem
+	// マップ(地形・屋台)
 	NewGO<MainMap>(0, "mainMap");
-
-	
-
-
 
 	//ゲームカメラのオブジェクトを作る。
 	gameCamera = NewGO<GameCamera>(0, "gamecamera");
 
-	// 十字のレティクルは出さない(ねらいは弾の予測線だけで見せる)
-	//  もう一度出したい時は、下の行の // を消す
-	//NewGO<Reticle>(2, "reticle");
-
+	// ねらいは弾の予測線で見せる(十字のレティクルはなくした)
 	// 弾の予測線を作る(カメラの後に更新するので優先度2)
 	NewGO<TrajectoryLine>(2, "trajectoryLine");
 
@@ -55,30 +43,7 @@ bool Game::Start()
 	// 屋台の店主(スタート前に話しかける。会話の箱などを上に重ねて描くので優先度3)
 	NewGO<Shopkeeper>(3, "shopkeeper");
 
-	/////エネミー///////////////
-	//////////////////////////////
-
-	/*Enemy* normal = NewGO<Enemy>(0, "enemy");
-	normal->SetEnemyType(Enemy::enNormal);
-	normal->SetPosition(Vector3(0.0f, 300.0f, 800.0f));
-
-	Enemy* speed = NewGO<Enemy>(0, "enemy");
-	speed->SetEnemyType(Enemy::enSpeed);
-	speed->SetPosition(Vector3(0.0f, 500.0f, 800.0f));
-
-	Enemy* tank = NewGO<Enemy>(0, "enemy");
-	tank->SetEnemyType(Enemy::enTank);
-	tank->SetPosition(Vector3(500.0f, 300.0f, 800.0f));
-
-	Enemy* special = NewGO<Enemy>(0, "enemy");
-	special->SetEnemyType(Enemy::enSpecial);
-	special->SetPosition(Vector3(-500.0f, 300.0f, 800.0f));*/
-
-	// エネミーを横一列に配置
-
-		// 最初のエネミーを、ランダムな種類で7体出す
-	m_lastSpawnDefeated = Enemy::GetDefeatedCount();   // 撃破数の基準をそろえる
-	Enemy::ResetEscapedCount();
+	// ---- 凧(エネミー) ----
 
 	// 凧をロード中にまとめて作っておく(ラグ対策: 出すたびに作ると重いため)
 	for (int type = 0; type < Enemy::NORMAL_TYPE_NUM; type++)
@@ -107,11 +72,6 @@ bool Game::Start()
 			SpawnEnemy(startY(m_rand));
 		}
 	}
-////////////////////////////
-
-
-	
-
 
 	//空の処理
 	m_skyCube = NewGO<SkyCube>(0, "skycube");
@@ -124,9 +84,12 @@ bool Game::Start()
 
 
 	// 制限時間の表示
-	m_timerFont.SetText(L"3:00");
-	m_timerFont.SetPosition(Vector3(-50.0f, 320.0f, 0.0f));   // 画面の上の真ん中あたり
-	m_timerFont.SetScale(1.5f);
+	//  「残り時間 3:00」。右下の「得点」と同じく、白い文字に黒いふち
+	m_timerFont.SetText(L"残り時間 3:00");
+	m_timerFont.SetPosition(Vector3(-175.0f, 320.0f, 0.0f));  // 画面の上の真ん中あたり(文字の位置は左はし)
+	m_timerFont.SetScale(1.3f);
+	m_timerFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+	m_timerFont.SetShadowParam(true, 3.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
 
 	// 操作説明のヒント(左下)
 	m_hint.Init(HINT_LEFT, HINT_TOP, HINT_SCALE);
@@ -163,18 +126,14 @@ bool Game::Start()
 	m_bossHpGauge.SetMulColor(Vector4(0.25f, 0.85f, 0.30f, 1.0f));
 	m_bossHpGauge.Update();
 
-
-
-
+	// レイトレーシングは使わない(重いため)
+	g_renderingEngine->DisableRaytracing();
 
 	return true;
 }
 
 void Game::Update()
 {
-
-	 g_renderingEngine->DisableRaytracing();
-
 	 // 空はカメラについていく
 	 m_skyCube->SetPosition(g_camera3D->GetPosition());
 
@@ -193,8 +152,6 @@ void Game::Update()
 		 SettingsMenu::Open();
 		 return;
 	 }
-
-	 //////////時間制限コード/////////////////////
 
 	 // 制限時間を減らす
 	 //  ・ロード画面〜カウントダウンの間は、上の IsGameStopped() で止まるので減らない
@@ -217,19 +174,15 @@ void Game::Update()
 
 	 // 「3:00」の形で表示(切り上げると、最初が3:00に見える)
 	 int total = (int)ceilf(m_timeLimit);
-	 wchar_t text[16];
-	 swprintf_s(text, L"%d:%02d", total / 60, total % 60);
+	 wchar_t text[32];
+	 swprintf_s(text, L"残り時間 %d:%02d", total / 60, total % 60);
 	 m_timerFont.SetText(text);
 
-	 //Game* game = FindGO<Game>("game");
-	 //   // NewGO<Game>の名前に合わせる
 	 if (m_isTimeUp)
 	 {
 		 EndGame();
 		 return;
 	 }
-	 ////////////////////////////////////////////////
-
 
 	 // 時間がたつほど難易度を上げる。最後にボスを出す
 	 UpdateDifficulty();
@@ -564,9 +517,6 @@ void Game::DeleteInGameObjects()
 
 	MainMap* mainMap = FindGO<MainMap>("mainMap");
 	if (mainMap != nullptr) { DeleteGO(mainMap); }
-
-	Reticle* reticle = FindGO<Reticle>("reticle");
-	if (reticle != nullptr) { DeleteGO(reticle); }
 
 	TrajectoryLine* trajectoryLine = FindGO<TrajectoryLine>("trajectoryLine");
 	if (trajectoryLine != nullptr) { DeleteGO(trajectoryLine); }

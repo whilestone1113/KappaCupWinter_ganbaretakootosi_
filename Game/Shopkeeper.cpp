@@ -12,10 +12,17 @@ namespace
     //  (まん中はゲーム中にプレイヤーが立つので空けておく)
     //  ※屋台の位置は Game/MapGen/gen_stage.py の YATAI_CENTER_X / YATAI_CENTER_Z
     const Vector3 SHOPKEEPER_POS(800.0f, 0.0f, 905.0f);
-    const float   SHOPKEEPER_SCALE = 0.8f;       // モデルの大きさ(1.0 だと背が高すぎる)
-    const float   SHOPKEEPER_ANGLE = 180.0f;     // 向き(度)。広場(-Z)のほうを向かせる。逆を向いていたら 0.0 にする
-    const float   FACE_HEIGHT = 85.0f;           // 顔の高さ(話す時にカメラを向ける所)
-    const float   HEAD_MARK_HEIGHT = 120.0f;     // 頭の上の「▼」の高さ
+    const float   SHOPKEEPER_SCALE = 1.0f;       // モデルの大きさ(1.0 で高さ約113cm)
+    const float   SHOPKEEPER_ANGLE = 180.0f;     // 向き(度)。広場(-Z)のほうを向かせる(丸い形なので見た目はほぼ変わらない)
+    const float   FACE_HEIGHT = 96.0f;           // 顔(頭の玉のまん中)の高さ(話す時にカメラを向ける所)
+    const float   HEAD_MARK_HEIGHT = 128.0f;     // 頭の上の「▼」の高さ
+
+    // 息をしているように、ゆっくり少しだけ縦にのび縮みさせる
+    const float   BREATH_SPEED = 0.5f;           // 1秒に何回
+    const float   BREATH_AMOUNT = 0.015f;        // のび縮みの大きさ(1.5%)
+    // しゃべっている間は、ぴょこぴょこ小さくはねる
+    const float   TALK_BOUNCE_SPEED = 3.0f;      // 1秒に何回
+    const float   TALK_BOUNCE_HEIGHT = 2.5f;     // はねる高さ(cm)
 
     // 話しかけられる距離(店主からの横の距離)
     const float TALK_DISTANCE = 300.0f;
@@ -118,18 +125,15 @@ bool Shopkeeper::Start()
     m_player = FindGO<Player>("player");
     m_camera = FindGO<GameCamera>("gamecamera");
 
-    // ---- 店主のモデル(unityちゃん + 待機アニメ) ----
-    m_animClips[0].Load("Assets/animData/idle.tka");
-    m_animClips[0].SetLoopFlag(true);
-    // ※unityChan はアニメーション(骨)で立った向きになるので Y-up で読む
-    //   (enModelUpAxisZ だと、さらに横に倒されて寝そべってしまう)
-    m_model.Init("Assets/modelData/unityChan.tkm", m_animClips, 1, enModelUpAxisY);
+    // ---- 店主のモデル(灰色の、丸い頭 + 釣り鐘形の体の人形) ----
+    //  Game/MapGen/make_shopkeeper_figure.py で作る(形や色を変える時はそこをいじって作り直す)
+    //  ※屋台と同じ作り方なので、読み方も屋台と同じ(Z-up)
+    m_model.Init("Assets/modelData/shopkeeper_figure.tkm");
     m_model.SetPosition(SHOPKEEPER_POS);
     Quaternion rot;
     rot.SetRotationDegY(SHOPKEEPER_ANGLE);
     m_model.SetRotation(rot);
     m_model.SetScale(Vector3(SHOPKEEPER_SCALE, SHOPKEEPER_SCALE, SHOPKEEPER_SCALE));
-    m_model.PlayAnimation(0);
     m_model.Update();
 
     // ---- 画面の文字 ----
@@ -189,9 +193,6 @@ void Shopkeeper::BeginIntro()
 
 void Shopkeeper::Update()
 {
-    // 待機アニメを動かす
-    m_model.Update();
-
     // 設定画面が開いている間は止める
     if (GameSettings::IsMenuOpen())
     {
@@ -199,6 +200,7 @@ void Shopkeeper::Update()
     }
 
     m_blinkTimer += DELTA_TIME;
+    UpdateModelMotion();
 
     switch (m_state)
     {
@@ -217,6 +219,24 @@ void Shopkeeper::Update()
     }
 
     UpdateHeadMark();
+}
+
+void Shopkeeper::UpdateModelMotion()
+{
+    // 息をしているように、ゆっくり縦にのび縮み(足元は動かさない)
+    const float breath = sinf(m_blinkTimer * BREATH_SPEED * 6.2832f) * BREATH_AMOUNT;
+    const float sx = SHOPKEEPER_SCALE * (1.0f - breath * 0.5f);
+    const float sy = SHOPKEEPER_SCALE * (1.0f + breath);
+    m_model.SetScale(Vector3(sx, sy, sx));
+
+    // しゃべっている間(文字が出ている間)は、小さくはねる
+    Vector3 pos = SHOPKEEPER_POS;
+    if (m_state == enState_Talk && m_shownChars < (float)wcslen(LINES[m_lineIndex]))
+    {
+        pos.y += fabsf(sinf(m_blinkTimer * TALK_BOUNCE_SPEED * 3.1416f)) * TALK_BOUNCE_HEIGHT;
+    }
+    m_model.SetPosition(pos);
+    m_model.Update();
 }
 
 bool Shopkeeper::IsNear() const
@@ -279,7 +299,12 @@ void Shopkeeper::UpdateTalk()
         }
         else
         {
-            // 会話おしまい。画面を暗くして、崖の前へ
+            // 会話おしまい。店主から羽子板を受け取る(画面の下から持ち上がる)
+            if (m_player != nullptr)
+            {
+                m_player->GivePaddle();
+            }
+            // 画面を暗くして、崖の前へ
             m_state = enState_FadeOut;
             return;
         }

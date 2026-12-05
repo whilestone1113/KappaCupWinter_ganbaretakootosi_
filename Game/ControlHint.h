@@ -17,7 +17,11 @@ public:
 
 private:
     static constexpr int LINE_NUM = 4;   // 説明の行数
+    static constexpr int ICON_LINE_NUM = 2;   // 「移動」アイコンの横に並べる行の数(上から)
 
     FontRender m_headFont;               // 見出し
     FontRender m_lineFonts[LINE_NUM];    // 説明
+    // 「移動」のアイコン(走る人 + 上下左右の三角)。上の2行の左に出す
+    //  ※画像は SpriteGen/make_move_icon.ps1 で作る
+    SpriteRender m_moveIcon;
 };
