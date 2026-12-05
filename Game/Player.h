@@ -98,7 +98,8 @@ private:
 	int   m_lastDefeated = 0;      // 前のフレームの撃破数(増えたらアイコンをポンと大きくする)
 	float m_defeatPopTimer = 0.0f;
 	SpriteRender m_adsIcon;        // 覗く(ADS)のヒント(のぞき目のマーク +「覗く」「右クリック・R3」)
-	SpriteRender m_shotIcon;       // 射撃のヒント(羽根の絵 +「射撃」「左クリック・R2」)
+	SpriteRender m_shotIcon;       // 射撃のヒント(羽根の絵 +「射撃」「左クリック・R2」)。左下
+	SpriteRender m_moveIcon;       // 移動のヒント(走る人の絵 +「移動」「WASD・左スティック」)。左下
 	FontRender m_scoreFont;        // ポイント表示
 	FontRender m_scorePopupFont;   // 倒した時の「+150」
 	int   m_lastScore = 0;         // 前のフレームのポイント(増えたらポップアップを出す)

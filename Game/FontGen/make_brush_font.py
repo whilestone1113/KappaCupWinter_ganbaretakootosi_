@@ -33,7 +33,7 @@ PADDING = 2
 # 文字を集めるソース
 SOURCE_FILES = ["Result.cpp", "Enemy.cpp", "Title.cpp", "Loading.cpp"]
 
-EXTRA_CHARS = "　、。！？・「」（）〜ー：＋－×＝点体撃破能力付与出現合格不結果得墜数押"
+EXTRA_CHARS = "　、。！？・「」（）〜ー：＋－×＝点体撃破能力付与出現合格不結果得墜数押残時間"
 
 
 def collect_chars():

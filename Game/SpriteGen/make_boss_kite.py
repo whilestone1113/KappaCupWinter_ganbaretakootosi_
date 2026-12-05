@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-ボスの凧(赤と白 + 「竜」の文字)のモデルと絵を作る。
+ボスの凧(赤と白 + 「龍」の文字)のモデルと絵を作る。
 
 使い方(Game フォルダで):
     python SpriteGen/make_boss_kite.py
@@ -9,7 +9,7 @@
   ・できるファイル(Assets/tako_model/):
       boss.tkm … タンクの凧(tank.tkm)と同じ形。紙の部分の絵を boss.DDS にして、
                  文字が上下さかさま・左右反対にならないように UV を付けなおしたもの
-      boss.DDS … 白い紙 + 赤いふち + 筆文字の「竜」
+      boss.DDS … 白い紙 + 赤いふち + 筆文字の「龍」
   ・Enemy.cpp の BOSS_MODEL_PATH が boss.tkm を使う
 """
 import argparse
@@ -59,9 +59,9 @@ def make_texture():
     for (x0, y0, sx, sy) in ((0, 0, 1, 1), (TEX_W, 0, -1, 1), (0, TEX_H, 1, -1), (TEX_W, TEX_H, -1, -1)):
         d.polygon([(x0, y0), (x0 + sx * c, y0), (x0, y0 + sy * c)], fill=RED)
 
-    # 「竜」(赤い筆文字 + 墨のふち。遠くからでも読めるように太く)
+    # 「龍」(赤い筆文字 + 墨のふち。遠くからでも読めるように太く)
     f = ImageFont.truetype(FONT_PATH, int(TEX_H * 0.62))
-    text = "竜"
+    text = "龍"
     bb = d.textbbox((0, 0), text, font=f, stroke_width=10)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
     x = (TEX_W - tw) / 2 - bb[0]

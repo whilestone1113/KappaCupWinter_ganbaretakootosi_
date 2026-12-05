@@ -2,7 +2,6 @@
 
 #include "k2EnginePreCompile.h"
 #include <random>
-#include "ControlHint.h"
 
 class Player;
 class GameCamera;
@@ -50,13 +49,6 @@ private:
     float      m_timeLimit = TIME_LIMIT;
     bool       m_isTimeUp = false;     // 0になったらtrue
     FontRender m_timerFont;            // 時間の表示
-
-    // 操作説明のヒント(左下。右下はスコア、下の真ん中は連射のゲージなので空いている左下に出す)
-    static constexpr float HINT_LEFT = -920.0f;   // 左はし
-    static constexpr float HINT_TOP = -365.0f;    // 見出しの上はし
-    static constexpr float HINT_SCALE = 0.55f;    // 文字の大きさ
-    static constexpr float HINT_ALPHA = 0.85f;    // ゲームのじゃまにならないよう少しうすく
-    ControlHint m_hint;
 
     std::mt19937 m_rand{ std::random_device{}() };
 

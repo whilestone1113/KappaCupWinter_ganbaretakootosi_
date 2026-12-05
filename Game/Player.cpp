@@ -25,8 +25,10 @@ namespace
 	// ---- 画面右下の HUD(画面の真ん中が 0,0。右と上がプラス) ----
 	//  アイコンの絵は Game/SpriteGen/make_hud_icons.ps1 で作る
 	// ポイント「得点 〇」(白い文字に黒いふち)と、倒した時の「+150」
-	const Vector3 SCORE_POS(560.0f, -350.0f, 0.0f);
-	const Vector3 SCORE_POPUP_POS(560.0f, -295.0f, 0.0f);
+	//  得点は画面の右上(文字の位置は左上はし)。「+150」は得点の数字の下に出す
+	const Vector3 SCORE_POS(560.0f, 505.0f, 0.0f);
+	const float   SCORE_SCALE = 1.6f;
+	const Vector3 SCORE_POPUP_POS(740.0f, 400.0f, 0.0f);
 	// 撃破数: 黄色い丸(凧が墜落する絵) + 数
 	const char*   DEFEAT_ICON_TEXTURE = "Assets/sprite/icon_defeat.DDS";
 	const Vector3 DEFEAT_ICON_POS(690.0f, -450.0f, 0.0f);    // 丸のまん中
@@ -43,9 +45,13 @@ namespace
 	const float   ADS_ICON_WIDTH = 115.0f;                   // 絵は 320x336 なので、縦は 1.05 倍
 	const float   ADS_ICON_HEIGHT = 121.0f;
 	const float   ADS_ICON_ALPHA = 0.85f;                    // ふだんは少しすけさせる
-	// 射撃のヒント: 羽根の絵 + 「射撃」「左クリック・R2」(覗くのヒントの上。絵の大きさも同じ)
+	// ---- 画面左下: 移動と射撃のヒント(絵の大きさは覗くのヒントと同じ) ----
+	// 移動: 走る人の絵 + 「移動」「WASD・左スティック」
+	const char*   MOVE_ICON_TEXTURE = "Assets/sprite/icon_move_hud.DDS";
+	const Vector3 MOVE_ICON_POS(-875.0f, -465.0f, 0.0f);
+	// 射撃: 羽根の絵 + 「射撃」「左クリック・R2」(移動の右)
 	const char*   SHOT_ICON_TEXTURE = "Assets/sprite/icon_shot.DDS";
-	const Vector3 SHOT_ICON_POS(800.0f, -50.0f, 0.0f);
+	const Vector3 SHOT_ICON_POS(-750.0f, -465.0f, 0.0f);
 }
 
 void Player::WarpToPlayPosition()
@@ -172,7 +178,8 @@ Player::Player()
 
 	// 画面右下: ポイント、その下に撃破数(黄色い丸のアイコン + 数)
 	m_scoreFont.SetPosition(SCORE_POS);
-	m_scoreFont.SetScale(1.1f);
+	m_scoreFont.SetScale(SCORE_SCALE);
+	m_scoreFont.SetFontType(enFontType_Brush);                  // 筆文字
 	m_scoreFont.SetText(L"得点 0");
 	m_scoreFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));     // 白い文字に、黒いふち
 	m_scoreFont.SetShadowParam(true, 3.0f, HUD_BLACK);
@@ -194,6 +201,13 @@ Player::Player()
 	m_adsIcon.SetPosition(ADS_ICON_POS);
 	m_adsIcon.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, ADS_ICON_ALPHA));
 	m_adsIcon.Update();
+
+	// 移動のヒント
+	m_moveIcon.Init(MOVE_ICON_TEXTURE, ADS_ICON_WIDTH, ADS_ICON_HEIGHT);
+	m_moveIcon.SetPivot(Vector2(0.5f, 0.5f));
+	m_moveIcon.SetPosition(MOVE_ICON_POS);
+	m_moveIcon.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, ADS_ICON_ALPHA));
+	m_moveIcon.Update();
 
 	// 射撃のヒント
 	m_shotIcon.Init(SHOT_ICON_TEXTURE, ADS_ICON_WIDTH, ADS_ICON_HEIGHT);
@@ -692,7 +706,9 @@ void Player::Render(RenderContext& rc)
 			dot.Draw(rc);
 		}
 	}
-	// 撃破数と、覗くのヒント(羽子板をもらって、ゲームが始まってから出す)
+	// 左下: 移動のヒント(最初から出す)
+	m_moveIcon.Draw(rc);
+	// 撃破数と、射撃・覗くのヒント(羽子板をもらって、ゲームが始まってから出す)
 	if (m_hasPaddle)
 	{
 		m_shotIcon.Draw(rc);

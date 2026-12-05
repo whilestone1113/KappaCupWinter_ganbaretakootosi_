@@ -15,7 +15,7 @@ bool Enemy::s_bossDefeated = false;
 namespace
 {
     // ---- ボスの設定 ----
-    //  ボスの凧: 赤と白 + 筆文字の「竜」(形はタンクの凧と同じ)
+    //  ボスの凧: 赤と白 + 筆文字の「龍」(形はタンクの凧と同じ)
     //    ※モデルと絵は SpriteGen/make_boss_kite.py で作る(boss.tkm / boss.DDS)
     const char* BOSS_MODEL_PATH = "Assets/tako_model/boss.tkm";
     const float BOSS_SCALE = 4.0f;       // 大きさ

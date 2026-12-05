@@ -234,6 +234,36 @@ public static class HudIcons
     }
 
     // ---------------------------------------------------------------
+    // 移動: 走る人 + 上下左右の三角(make_move_icon.ps1 の絵を丸の中に入れる)。上に「移動」、下に「WASD・左スティック」
+    // ---------------------------------------------------------------
+    public static void MakeMove(string ddsPath, string pngPath, string figurePng)
+    {
+        const int W = 320, H = 336;
+        const float CX = 160, CY = 168;
+        const float R = 98;
+        using (Bitmap bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb))
+        {
+            using (Graphics g = Begin(bmp))
+            {
+                g.FillEllipse(new SolidBrush(Color.FromArgb(110, 0, 0, 0)), CX - R, CY - R, R * 2, R * 2);
+                using (Pen edge = new Pen(EDGE, 14)) { g.DrawEllipse(edge, CX - R, CY - R, R * 2, R * 2); }
+                using (Pen ring = new Pen(CREAM, 6)) { g.DrawEllipse(ring, CX - R, CY - R, R * 2, R * 2); }
+
+                const float FIG = 168;   // 絵の大きさ(丸の内側に収める)
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                using (Image fig = Image.FromFile(figurePng))
+                {
+                    g.DrawImage(fig, CX - FIG / 2, CY - FIG / 2, FIG, FIG);
+                }
+
+                OutlinedText(g, "移動", CX, 4, 40);
+                OutlinedText(g, "WASD・左スティック", CX, H - 58, 30);
+            }
+            Save(bmp, ddsPath, pngPath);
+        }
+    }
+
+    // ---------------------------------------------------------------
     static void Save(Bitmap bmp, string ddsPath, string pngPath)
     {
         bmp.Save(pngPath, ImageFormat.Png);
@@ -270,4 +300,6 @@ $prev = Resolve-Path $previewDir
 [HudIcons]::MakeDefeat((Join-Path $out "icon_defeat.DDS"), (Join-Path $prev "icon_defeat_preview.png"))
 [HudIcons]::MakeAds((Join-Path $out "icon_ads.DDS"), (Join-Path $prev "icon_ads_preview.png"))
 [HudIcons]::MakeShot((Join-Path $out "icon_shot.DDS"), (Join-Path $prev "icon_shot_preview.png"))
+# 移動のアイコンは、make_move_icon.ps1 の絵(icon_move_preview.png)を使う。先にそっちを実行しておく
+[HudIcons]::MakeMove((Join-Path $out "icon_move_hud.DDS"), (Join-Path $prev "icon_move_hud_preview.png"), (Join-Path $here "icon_move_preview.png"))
 Write-Output ("-> " + $out)

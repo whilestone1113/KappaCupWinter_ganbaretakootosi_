@@ -84,16 +84,15 @@ bool Game::Start()
 
 
 	// 制限時間の表示
-	//  「残り時間 3:00」。右下の「得点」と同じく、白い文字に黒いふち
+	//  「残り時間 3:00」。右下の「得点」と同じく、白い筆文字に黒いふち
+	m_timerFont.SetFontType(enFontType_Brush);
 	m_timerFont.SetText(L"残り時間 3:00");
 	m_timerFont.SetPosition(Vector3(-175.0f, 320.0f, 0.0f));  // 画面の上の真ん中あたり(文字の位置は左はし)
 	m_timerFont.SetScale(1.3f);
 	m_timerFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
 	m_timerFont.SetShadowParam(true, 3.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
 
-	// 操作説明のヒント(左下)
-	m_hint.Init(HINT_LEFT, HINT_TOP, HINT_SCALE);
-	m_hint.SetAlpha(HINT_ALPHA);
+	// (操作説明は、左下の「移動」「射撃」アイコンで出す。Player が描く)
 
 	// ボスの文字(出す時に中身を入れる)
 	m_messageFont.SetPosition(Vector3(-200.0f, 150.0f, 0.0f));
@@ -470,7 +469,6 @@ void Game::SpawnEnemy(float startY)
 void Game::Render(RenderContext& rc)
 {
 	m_timerFont.Draw(rc);
-	m_hint.Draw(rc);
 
 	if (m_boss != nullptr && m_boss->IsAlive())
 	{
