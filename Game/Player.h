@@ -34,6 +34,9 @@ public:
 	void GivePaddle();
 	bool HasPaddle() const { return m_hasPaddle; }
 
+	// 試し打ちが終わった時に呼ぶ。飛んでいる弾・連射・得点の表示を、本番の前の状態に戻す
+	void ResetAfterPractice();
+
 	// ADS(右クリックで覗き込み)
 	bool IsAds() const { return m_isAds; }               // 今ADSボタンを押しているか(弾の飛び方に使う)
 	float GetAdsRate() const { return m_adsRate; }       // 0.0(通常)〜1.0(ADS) なめらかに変わる

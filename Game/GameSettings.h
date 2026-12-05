@@ -53,7 +53,12 @@ namespace GameSettings
     bool IsFreeWalk();
     void SetFreeWalk(bool walk);
 
-    // ゲームを止めるか(設定画面が開いている、またはスタート待ち)
+    // スタート前の試し打ち中か(店主に「試し打ちする」と答えた時)
+    //  スタート待ちの間でも、プレイヤー・凧・弾は動く(時間は減らず、ボスも出ない)
+    bool IsPractice();
+    void SetPractice(bool practice);
+
+    // ゲームを止めるか(設定画面が開いている、またはスタート待ち。試し打ち中は止めない)
     bool IsGameStopped();
 
     // ---- 難易度(タイトル画面でえらぶ。ファイルには保存しない) ----
@@ -61,13 +66,30 @@ namespace GameSettings
     {
         enDifficultyEasy,   // かんたん(もとのまま)
         enDifficultyHard,   // 難しい(凧の動きが2倍、クリアに必要な点数が多い)
+        enDifficultyGod,    // 神業(凧の動きが4倍。タンクはHP5、凧も多い)。「難しい」で GOD_UNLOCK_SCORE 点以上とると、えらべる
+        enDifficultyNum
     };
     constexpr int   CLEAR_SCORE_EASY = 1700;       // かんたん: この点数以上でクリア
     constexpr int   CLEAR_SCORE_HARD = 2500;       // 難しい  : この点数以上でクリア
+    constexpr int   CLEAR_SCORE_GOD = 10000;       // 神業    : この点数以上でクリア(クリアすると「神の羽子板」が使える)
+    constexpr int   GOD_UNLOCK_SCORE = 10000;      // 「難しい」でこの点数以上とると、「神業」がえらべるようになる
     constexpr float HARD_KITE_SPEED_RATE = 2.0f;   // 難しい  : 凧の動きの速さの倍率
+    constexpr float GOD_KITE_SPEED_RATE = 4.0f;    // 神業    : 凧の動きの速さの倍率
 
     EnDifficulty GetDifficulty();
     void SetDifficulty(EnDifficulty difficulty);
+    bool  IsGod();               // 今の難易度が「神業」か
     int   GetClearScore();       // クリアに必要な点数
     float GetKiteSpeedRate();    // 凧の動きの速さの倍率(かんたん = 1.0)
+
+    // ---- ごほうび(settings.ini に保存して、次に起動した時も使える) ----
+    // 「神業」がえらべるか(「難しい」で GOD_UNLOCK_SCORE 点以上とった)
+    bool IsGodUnlocked();
+    void UnlockGod();
+    // 「神の羽子板」(ボスも一撃で落とせる羽根)が使えるか(「神業」をクリアした)
+    bool IsOneShotUnlocked();
+    void UnlockOneShot();
+    // 「神の羽子板」を使うか(タイトルで切りかえる)。使えない時は false
+    bool IsOneShotOn();
+    void SetOneShotOn(bool on);
 }

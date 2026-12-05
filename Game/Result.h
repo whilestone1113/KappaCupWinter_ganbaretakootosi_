@@ -75,6 +75,10 @@ private:
     float m_rankTime = 0.0f;       // 称号が出る時間
     bool  m_isRankSoundPlayed = false;
 
+    // ごほうびの解放(「難しい」で10000点 →「神業」、「神業」クリア →「神の羽子板」)。案内といっしょに出す
+    PopText m_unlock;
+    bool  m_hasUnlock = false;
+
     bool  m_isClear = false;
     float m_timer = 0.0f;      // 画面に来てからの時間
     float m_stampTime = 0.0f;  // ハンコが押される時間

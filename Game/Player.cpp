@@ -343,6 +343,28 @@ void Player::GivePaddle()
 	m_swingTimer = SWING_TIME;   // 振っていない状態から
 }
 
+void Player::ResetAfterPractice()
+{
+	// 飛んでいる弾を消す(本番が始まってから当たって、点が入らないように)
+	for (auto& ball : m_balls)
+	{
+		ball.Cancel();
+	}
+	m_rapidFireTimer = 0.0f;
+	m_shotCooldown = 0.0f;
+	m_isCooldownRingVisible = false;
+
+	// 得点と撃墜数の表示を 0 に戻す(数は Enemy::ResetDefeatedCount で 0 になっている)
+	m_lastScore = 0;
+	m_lastDefeated = 0;
+	m_scorePopupTimer = 0.0f;
+	m_defeatPopTimer = 0.0f;
+	m_scoreFont.SetText(L"得点 0");
+	m_defeatedCountFont.SetText(L"0");
+	m_defeatIcon.SetScale(Vector3::One);
+	m_defeatIcon.Update();
+}
+
 void Player::UpdatePaddleModel(bool advance)
 {
 	// 武器モデルを視点(カメラ)に固定する

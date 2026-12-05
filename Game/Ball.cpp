@@ -1,11 +1,15 @@
 ﻿#include "stdafx.h"
 #include "Ball.h"
 #include "Enemy.h"
+#include "GameSettings.h"
 
 namespace
 {
     // 使っていない弾を置いておく場所
     const Vector3 PARK_POSITION(0.0f, -50000.0f, 0.0f);
+
+    // 「神の羽子板」の羽根のダメージ(ボスのHPより大きければ一撃)
+    const int ONE_SHOT_DAMAGE = 9999;
 }
 
 void Ball::Create()
@@ -162,7 +166,8 @@ void Ball::UpdateFlying()
             // 黄色い部分(薄い箱)に弾が触れたか調べる
             if (enemy->IsHit(checkPosition, HIT_RADIUS))
             {
-                enemy->Damage(1);
+                // 「神の羽子板」(神業をクリアしたごほうび)を使っている時は、ボスも一撃
+                enemy->Damage(GameSettings::IsOneShotOn() ? ONE_SHOT_DAMAGE : 1);
                 m_isDead = true;
                 return;
             }

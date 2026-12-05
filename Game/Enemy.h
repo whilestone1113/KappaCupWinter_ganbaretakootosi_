@@ -39,6 +39,8 @@ public:
     //  position = 出てくる位置, riseTargetY = ここまで上がってきて浮かぶ, faceTarget = この位置のほうを向く
     void Activate(const Vector3& position, float riseTargetY, const Vector3& faceTarget);
     bool IsActive() const { return m_isActive; }
+    // しまう(次に使い回せる状態にする)。試し打ちの後に、凧を最初の状態に戻す時にも使う
+    void Deactivate();
 
     // 指定した位置のほうを向く(水平方向)
     void FaceTo(const Vector3& target)
@@ -120,8 +122,7 @@ private:
         enEscaping  // 上に逃げていく
     };
 
-    void Deactivate();          // しまう(次に使い回せる状態にする)
-    void Move();                // 生きている間の動き
+    void Move();               // 生きている間の動き
     void Fall(float deltaTime); // 落下
   
 

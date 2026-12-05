@@ -22,12 +22,21 @@ public:
 
     // 崖下(谷)から凧を1体出す。startY = 出てくる高さ
     void SpawnEnemy(float startY = -2300.0f);
+
+    // 凧を全部しまって、ゲームが始まった時と同じように num 体出しなおす
+    //  (試し打ちを始める時・終わった時に呼ぶ)
+    void ResetEnemies(int num);
+
+    static constexpr int ENEMY_NUM = 5;              // 最初に出す凧の数
+    static constexpr int PRACTICE_ENEMY_NUM = 4;     // 試し打ちの間に飛ばしておく凧の数
 private:
     void DeleteInGameObjects();   // インゲームのオブジェクトを全部片づける(自分も消す)
+    void SpawnFirstEnemies(int num);  // 最初の凧を、高さをばらけさせて num 体出す
 
     // ---- 難易度とボス ----
     void UpdateDifficulty();      // 時間がたつほど難易度を上げる
     void UpdateBoss(float deltaTime); // ボスを出す・HPを表示する
+    void UpdateSpawn();               // 飛んでいる凧が足りなければ補充する(試し打ち中も使う)
     void SpawnBoss();
     void SpawnBossGuard(int slot);    // ボスの前に、護衛のタンクを1体出す(slot = 横のならび 0〜)
     void UpdateBossGuards(float deltaTime); // 護衛が減ったら補充する。ボスを倒したら護衛をやめさせる
@@ -54,13 +63,18 @@ private:
 
     // 凧の補充
     //  難易度 0.0 → 1.0 に合わせて、MIN から MAX へだんだん変わる
-    static constexpr int   ENEMY_NUM = 5;              // 最初に出す凧の数
     static constexpr int   ENEMY_NUM_MIN = 5;          // 飛んでいる凧の数(最初)
     static constexpr int   ENEMY_NUM_MAX = 10;         // 飛んでいる凧の数(一番むずかしい時)
     static constexpr int   ENEMY_NUM_BOSS = 4;         // ボスと戦っている間の凧の数(ボスに集中できるよう少なめ)
     static constexpr int   ENEMY_POOL_PER_TYPE = 8;    // 種類ごとに先に作っておく凧の数(使い回す。護衛のタンクの分も入れて多め)
     static constexpr float SPAWN_INTERVAL_MIN = 1.0f;  // 補充する間隔(最初)
     static constexpr float SPAWN_INTERVAL_MAX = 0.4f;  // 補充する間隔(一番むずかしい時)
+    // 「神業」の時は、こちらを使う(凧が多く、補充も速い)
+    static constexpr int   GOD_ENEMY_NUM_MIN = 8;
+    static constexpr int   GOD_ENEMY_NUM_MAX = 14;
+    static constexpr int   GOD_ENEMY_NUM_BOSS = 7;
+    static constexpr float GOD_SPAWN_INTERVAL_MIN = 0.5f;
+    static constexpr float GOD_SPAWN_INTERVAL_MAX = 0.2f;
     float m_spawnTimer = 0.0f;
 
     // 難易度(0.0〜1.0)。ボスが出る時に 1.0 になる

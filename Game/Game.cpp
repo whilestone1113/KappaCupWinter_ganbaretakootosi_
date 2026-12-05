@@ -20,6 +20,7 @@ bool Game::Start()
 	// 前のゲームの記録を消す
 	Enemy::ResetDefeatedCount();
 	Enemy::ResetAbilityFlag();
+	GameSettings::SetPractice(false);
 
 	// マウスで視点を動かせるように、マウスを画面に閉じ込める
 	GameInput::SetMouseLock(true);
@@ -64,14 +65,7 @@ bool Game::Start()
 	m_difficulty = 0.0f;
 	Enemy::SetDifficulty(0.0f);
 
-	// 最初は高さをばらけさせて、すぐ何体か見えるようにする
-	{
-		std::uniform_real_distribution<float> startY(-2200.0f, -700.0f);
-		for (int i = 0; i < ENEMY_NUM; i++)
-		{
-			SpawnEnemy(startY(m_rand));
-		}
-	}
+	SpawnFirstEnemies(ENEMY_NUM);
 
 	//空の処理
 	m_skyCube = NewGO<SkyCube>(0, "skycube");
@@ -87,7 +81,7 @@ bool Game::Start()
 	//  「残り時間 3:00」。右下の「得点」と同じく、白い筆文字に黒いふち
 	m_timerFont.SetFontType(enFontType_Brush);
 	m_timerFont.SetText(L"残り時間 3:00");
-	m_timerFont.SetPosition(Vector3(-175.0f, 320.0f, 0.0f));  // 画面の上の真ん中あたり(文字の位置は左はし)
+	m_timerFont.SetPosition(Vector3(-175.0f, 500.0f, 0.0f));  // 画面の上の真ん中(文字の位置は左上はし)
 	m_timerFont.SetScale(1.3f);
 	m_timerFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
 	m_timerFont.SetShadowParam(true, 3.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
@@ -142,6 +136,13 @@ void Game::Update()
 		 return;
 	 }
 
+	 // 試し打ち中は、凧の補充だけする(時間は減らさない。難易度もボスもそのまま)
+	 if (GameSettings::IsPractice())
+	 {
+		 UpdateSpawn();
+		 return;
+	 }
+
 	 bool isLoading = (FindGO<Loading>("loading") != nullptr);
 
 	 // Esc(コントローラーはSTART)で設定画面を開く(ロード中は開かない)
@@ -187,6 +188,11 @@ void Game::Update()
 	 UpdateDifficulty();
 	 UpdateBoss(1.0f / 60.0f);
 
+	 UpdateSpawn();
+}
+
+void Game::UpdateSpawn()
+{
 	 // 飛んでいる凧が決めた数より少なければ、崖下から補充する
 	 // (倒した分も、逃げられた分も補充される。ボスは数えない)
 	 m_spawnTimer -= 1.0f / 60.0f;
@@ -221,17 +227,31 @@ void Game::UpdateDifficulty()
 
 int Game::GetTargetEnemyNum() const
 {
+	// 試し打ちの間は、決まった数だけ
+	if (GameSettings::IsPractice())
+	{
+		return PRACTICE_ENEMY_NUM;
+	}
+	const bool isGod = GameSettings::IsGod();
 	// ボスと戦っている間は、ふつうの凧を少なめにする
 	if (m_isBossSpawned && m_boss != nullptr && m_boss->IsAlive())
 	{
-		return ENEMY_NUM_BOSS;
+		return isGod ? GOD_ENEMY_NUM_BOSS : ENEMY_NUM_BOSS;
 	}
-	float num = ENEMY_NUM_MIN + (ENEMY_NUM_MAX - ENEMY_NUM_MIN) * m_difficulty;
+	// 「神業」は、最初から凧が多い
+	const float minNum = (float)(isGod ? GOD_ENEMY_NUM_MIN : ENEMY_NUM_MIN);
+	const float maxNum = (float)(isGod ? GOD_ENEMY_NUM_MAX : ENEMY_NUM_MAX);
+	float num = minNum + (maxNum - minNum) * m_difficulty;
 	return (int)(num + 0.5f);   // 四捨五入
 }
 
 float Game::GetSpawnInterval() const
 {
+	// 「神業」は、補充もずっと速い
+	if (GameSettings::IsGod())
+	{
+		return GOD_SPAWN_INTERVAL_MIN + (GOD_SPAWN_INTERVAL_MAX - GOD_SPAWN_INTERVAL_MIN) * m_difficulty;
+	}
 	return SPAWN_INTERVAL_MIN + (SPAWN_INTERVAL_MAX - SPAWN_INTERVAL_MIN) * m_difficulty;
 }
 
@@ -402,6 +422,27 @@ void Game::UpdateBossGuards(float deltaTime)
 	}
 }
 
+
+void Game::SpawnFirstEnemies(int num)
+{
+	// 最初は高さをばらけさせて、すぐ何体か見えるようにする
+	std::uniform_real_distribution<float> startY(-2200.0f, -700.0f);
+	for (int i = 0; i < num; i++)
+	{
+		SpawnEnemy(startY(m_rand));
+	}
+}
+
+void Game::ResetEnemies(int num)
+{
+	// 出ている凧(落ちている途中のものも)を全部しまって、ゲームが始まった時と同じように出しなおす
+	for (Enemy* enemy : Enemy::GetList())
+	{
+		enemy->Deactivate();
+	}
+	m_spawnTimer = SPAWN_INTERVAL_MIN;
+	SpawnFirstEnemies(num);
+}
 
 void Game::SpawnEnemy(float startY)
 {

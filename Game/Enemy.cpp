@@ -28,6 +28,13 @@ namespace
     const float DIFF_HOVER_TIME_DOWN = 0.4f; // 浮かぶ時間: 最大で 0.6倍(早く逃げる)
     const float DIFF_MOVE_SPEED_UP = 0.8f;   // 動きの速さ: 最大で 1.8倍
 
+    // ---- 「神業」の時だけ、さらに難しくする(凧の動きの4倍は GameSettings::GOD_KITE_SPEED_RATE) ----
+    const int   GOD_TANK_HP = 5;             // タンクのHP(ふだんは3)
+    const int   GOD_BOSS_HP = 80;            // ボスのHP(ふだんは40)
+    const float GOD_SPEED_TYPE_RATE = 1.6f;  // スピードタイプは、さらにこの倍だけ速く動く
+    const float GOD_RISE_RATE = 1.2f;        // 上がってくる速さを、さらにこの倍に
+    const float GOD_HOVER_TIME_RATE = 0.6f;  // 浮かぶ時間(すぐ逃げる)
+
     // 倒した時のポイント(種類ごと)
     //  タンク: 3発必要なので高め / スピード: 動き回って当てにくいので少し高め
     const int POINT_NORMAL = 100;
@@ -120,6 +127,12 @@ void Enemy::SetEnemyType(EnemyType type)
         m_riseSpeed = BOSS_RISE_SPEED;
         break;
     }
+    // 「神業」では、タンクとボスがかたくなる
+    if (GameSettings::IsGod())
+    {
+        if (m_type == enTank) { m_hp = GOD_TANK_HP; }
+        if (m_type == enBoss) { m_hp = GOD_BOSS_HP; }
+    }
     m_maxHp = m_hp;
     m_scale = scale;
 
@@ -172,11 +185,22 @@ void Enemy::Activate(const Vector3& position, float riseTargetY, const Vector3& 
 
     // 今の難易度で、速さや浮かぶ時間を決める(ボスは難易度で変えない)
     float level = IsBoss() ? 0.0f : s_difficulty;
-    // タイトルで「難しい」をえらんだ時は、動き(上がる・ゆれる・逃げる速さ)が2倍。ボスも速くなる
+    // タイトルで「難しい」をえらんだ時は、動き(上がる・ゆれる・逃げる速さ)が2倍、「神業」は4倍。ボスも速くなる
     m_kiteSpeedRate = GameSettings::GetKiteSpeedRate();
     m_curRiseSpeed = m_riseSpeed * (1.0f + DIFF_RISE_SPEED_UP * level) * m_kiteSpeedRate;
     m_hoverTime = HOVER_TIME * (1.0f - DIFF_HOVER_TIME_DOWN * level);
     m_moveSpeedScale = (1.0f + DIFF_MOVE_SPEED_UP * level) * m_kiteSpeedRate;
+
+    // 「神業」: もっと速く上がってきて、すぐ逃げる。スピードタイプはさらに速く動く
+    if (GameSettings::IsGod() && IsBoss() == false)
+    {
+        m_curRiseSpeed *= GOD_RISE_RATE;
+        m_hoverTime *= GOD_HOVER_TIME_RATE;
+        if (m_type == enSpeed)
+        {
+            m_moveSpeedScale *= GOD_SPEED_TYPE_RATE;
+        }
+    }
 }
 
 void Enemy::Deactivate()

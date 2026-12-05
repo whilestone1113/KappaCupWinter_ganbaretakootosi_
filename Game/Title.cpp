@@ -4,9 +4,43 @@
 #include "Input.h"
 #include "GameSettings.h"
 #include "SettingsMenu.h"
+#include "MainMap.h"
 
 namespace
 {
+    // ---- 背景の 3D ----
+    //  谷の中(崖の前の空中)から、崖と屋台を見上げる。凧は手前の谷から上がっていく
+    //  ※崖のふちは x = -250、屋台は崖の上(+X 側)。谷の雲は y = -1500〜-1200
+    const Vector3 CAMERA_POS(-3400.0f, -150.0f, -200.0f);
+    const Vector3 CAMERA_TARGET(0.0f, 650.0f, 100.0f);
+    const float   CAMERA_SWAY_Z = 250.0f;     // カメラを左右にゆっくりゆらす大きさ
+    const float   CAMERA_SWAY_Y = 60.0f;      // 上下
+    const float   CAMERA_SWAY_SPEED = 0.1f;   // ゆれの速さ(1秒に何回)
+
+    // 凧(4種類を順番に)
+    const char* KITE_MODELS[] = {
+        "Assets/tako_model/norml.tkm",
+        "Assets/tako_model/speed.tkm",
+        "Assets/tako_model/tank.tkm",
+        "Assets/tako_model/gold.tkm",
+    };
+    const float KITE_SCALES[] = { 1.0f, 0.8f, 1.8f, 1.2f };   // ゲームと同じ大きさ
+    const int   KITE_MODEL_NUM = 4;
+    const float KITE_MIN_X = -2600.0f;       // 凧を出す範囲(カメラからの奥行き 800〜2400)
+    const float KITE_MAX_X = -1000.0f;
+    const float KITE_SIDE_RATE = 0.65f;      // 横(z)の範囲。奥ほど広く(奥行き × この割合)
+    const float KITE_START_Y = -2000.0f;     // 谷の下(雲の下)から出てくる
+    const float KITE_END_Y = 2200.0f;        // ここまで上がったら、また下から
+    const float KITE_MIN_SPEED = 150.0f;     // 上がる速さ(cm/秒)
+    const float KITE_MAX_SPEED = 280.0f;
+    const float KITE_SWAY = 40.0f;           // 横へのふらつき(cm)
+    const float KITE_TILT_DEG = 8.0f;        // 左右へのかたむき(度)
+
+    // 背景の上でも読めるように、文字にクリーム色のふちを付ける
+    const Vector4 TEXT_EDGE_COLOR(0.98f, 0.95f, 0.86f, 1.0f);
+    const float   TEXT_EDGE_SIZE = 3.0f;
+    const float   TITLE_EDGE_SIZE = 5.0f;    // ゲーム名は大きいので太く
+
     // 文字の大きさ(大きさ1の時)。半角1文字 ≒ 22、全角1文字 ≒ 44、高さ ≒ 44
     //  (筆文字フォントは、全角 = 1マス・半角 = 半マスにそろえて作ってある)
     const float HALF_WIDTH_CHAR = 22.0f;
@@ -49,16 +83,27 @@ namespace
     const float STAMP_FRAME_THICK = 8.0f;        // わくの太さ
 
     // ---- 難易度えらびの見た目 ----
-    const wchar_t* EASY_TEXT = L"かんたん";
-    const wchar_t* HARD_TEXT = L"難しい";
-    const float DIFFICULTY_Y = -30.0f;           // 「かんたん」「難しい」の真ん中の高さ
-    const float EASY_X = -230.0f;                // 「かんたん」の真ん中
-    const float HARD_X = 230.0f;                 // 「難しい」の真ん中
+    //  [かんたん, 難しい, 神業](GameSettings::EnDifficulty の順)
+    const wchar_t* DIFFICULTY_TEXTS[] = { L"かんたん", L"難しい", L"神業" };
+    const wchar_t* DIFFICULTY_SELECTED_TEXTS[] = { L"「かんたん」", L"「難しい」", L"「神業」" };
+    const float DIFFICULTY_X[] = { -400.0f, 0.0f, 400.0f };   // 文字の真ん中
+    const wchar_t* GOD_LOCKED_TEXT = L"？？？";                // 「神業」がまだえらべない時
+    const wchar_t* GOD_LOCK_HINT_TEXT = L"「難しい」で10000点以上とると解放";
+    const float DIFFICULTY_Y = -30.0f;           // 難易度の文字の真ん中の高さ
     const float SELECTED_SCALE = 1.6f;           // えらんでいる方の大きさ
     const float UNSELECTED_SCALE = 1.15f;        // えらんでいない方の大きさ
-    const float MOUSE_HIT_HALF_W = 190.0f;       // マウスを乗せた時にえらぶ範囲(横の半分)
+    const float MOUSE_HIT_HALF_W = 170.0f;       // マウスを乗せた時にえらぶ範囲(横の半分)
     const float MOUSE_HIT_HALF_H = 55.0f;        // マウスを乗せた時にえらぶ範囲(縦の半分)
     const float STICK_THRESHOLD = 0.5f;          // スティックをこれ以上倒したら、左右とみなす
+
+    // ---- 神の羽子板(「神業」をクリアすると出てくる) ----
+    const wchar_t* ONE_SHOT_ON_TEXT = L"神の羽子板(ボスも一撃)：「使う」";
+    const wchar_t* ONE_SHOT_OFF_TEXT = L"神の羽子板(ボスも一撃)：使わない";
+    const float ONE_SHOT_Y = -178.0f;            // 文字の真ん中の高さ(難易度の説明と「はじめる」の間)
+    const float ONE_SHOT_SCALE = 0.85f;
+    const float ONE_SHOT_HIT_HALF_W = 380.0f;    // マウスを乗せた時の範囲
+    const float ONE_SHOT_HIT_HALF_H = 25.0f;
+    const Vector4 GOLD_INK_COLOR(0.72f, 0.50f, 0.05f, 1.0f);   // 「神業」「神の羽子板」の金色
 
     // ---- やめるボタン(右下) ----
     //  マウスを乗せてクリック、またはコントローラーの SELECT(BACK) ボタンでゲームを終わる
@@ -121,14 +166,14 @@ bool Title::Start()
     // 設定画面を先に作っておく(かくしたまま。開く時に処理落ちしないように)
     SettingsMenu::Prepare();
 
-    // ---- 背景(半紙)。画面いっぱいに広げる ----
-    m_background.Init(HANSHI_TEXTURE, (float)UI_SPACE_WIDTH, (float)UI_SPACE_HEIGHT);
-    m_background.SetPosition(Vector3::Zero);
-    m_background.Update();
+    // ---- 背景の 3D(崖と、上がっていく凧) ----
+    InitScene();
 
     // ---- ゲーム名 ----
     SetCenter(m_subTitleFont, SUB_TITLE_TEXT, SUB_TITLE_X, SUB_TITLE_Y, SUB_TITLE_SCALE, INK_COLOR);
     SetCenter(m_titleFont, TITLE_TEXT, 0.0f, TITLE_Y, TITLE_SCALE, INK_COLOR);
+    m_subTitleFont.SetShadowParam(true, TITLE_EDGE_SIZE, TEXT_EDGE_COLOR);
+    m_titleFont.SetShadowParam(true, TITLE_EDGE_SIZE, TEXT_EDGE_COLOR);
 
     // 墨の線
     m_ruleLine.Init(WHITE_TEXTURE, RULE_WIDTH, RULE_THICK);
@@ -175,16 +220,147 @@ bool Title::Start()
 
     // ---- 案内 ----
     SetCenter(m_guideFont, L"Aボタン / クリックで はじめる", 0.0f, -235.0f, 1.2f, INK_COLOR);
-    SetCenter(m_selectGuideFont, L"A D / 十字キー : 難易度をえらぶ", 0.0f, -320.0f, 0.8f, GUIDE_COLOR);
+    SetCenter(m_selectGuideFont,
+        GameSettings::IsOneShotUnlocked()
+            ? L"A D / 十字キー : 難易度をえらぶ　　W S / 十字キー上下 : 神の羽子板"
+            : L"A D / 十字キー : 難易度をえらぶ",
+        0.0f, -320.0f, 0.8f, GUIDE_COLOR);
     SetCenter(m_settingsGuideFont, L"ESC / START : 設定", 0.0f, -375.0f, 0.8f, GUIDE_COLOR);
+
+    // 「神業」の解放のしかた(えらべない時だけ出す。「？？？」の下)
+    SetCenter(m_godLockFont, GOD_LOCK_HINT_TEXT, DIFFICULTY_X[GameSettings::enDifficultyGod], DIFFICULTY_Y - 52.0f, 0.55f, GUIDE_COLOR);
 
     // 難易度えらび(前にえらんだ方を、最初からえらんでおく)
     ApplyDifficultyLook();
+    ApplyOneShotLook();
 
     // やめるボタン
     ApplyQuitLook();
 
+    // 背景の上でも読めるように、ふちどりを付ける(色を変えても、ふちはそのまま)
+    FontRender* edgeFonts[] = {
+        &m_guideFont, &m_selectGuideFont, &m_settingsGuideFont,
+        &m_difficultyFonts[0], &m_difficultyFonts[1], &m_difficultyFonts[2], &m_godLockFont,
+        &m_difficultyInfoFont, &m_oneShotFont, &m_quitFont,
+    };
+    for (FontRender* font : edgeFonts)
+    {
+        font->SetShadowParam(true, TEXT_EDGE_SIZE, TEXT_EDGE_COLOR);
+    }
+
     return true;
+}
+
+Title::~Title()
+{
+    DeleteScene();
+}
+
+void Title::InitScene()
+{
+    // ゲームと同じマップ(崖・屋台・雲)。名前はゲームのマップ("mainMap")と分けておく
+    m_map = NewGO<MainMap>(0, "titleMap");
+
+    // 空
+    m_sky = NewGO<SkyCube>(0, "titleSky");
+    m_sky->SetType(enSkyCubeType_Day);
+    m_sky->SetScale(2000.0f);
+    m_sky->SetLuminance(1.0f);
+
+    // 凧
+    for (int i = 0; i < KITE_NUM; i++)
+    {
+        TitleKite& kite = m_kites[i];
+        const int type = i % KITE_MODEL_NUM;
+        kite.model.Init(KITE_MODELS[type]);
+        const float s = KITE_SCALES[type];
+        kite.model.SetScale(Vector3(s, s, s));
+        ResetKite(kite, true);
+    }
+
+    // カメラ(ゲームと同じ、近く・遠くの見える範囲)
+    g_camera3D->SetNear(10.0f);
+    g_camera3D->SetFar(30000.0f);
+
+    // レイトレーシングは使わない(重いため)。明るさの自動調整も、この画面に合わせる
+    g_renderingEngine->DisableRaytracing();
+    g_renderingEngine->NotifyChangeScene(0.3f);
+
+    UpdateScene();
+}
+
+void Title::ResetKite(TitleKite& kite, bool isFirst)
+{
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    kite.position.x = KITE_MIN_X + (KITE_MAX_X - KITE_MIN_X) * unit(m_rand);
+    // 奥ほど横に広く置く(カメラから見て、画面の中に入るように)
+    const float depth = kite.position.x - CAMERA_POS.x;
+    kite.position.z = CAMERA_POS.z + (unit(m_rand) * 2.0f - 1.0f) * depth * KITE_SIDE_RATE;
+    // 最初はばらばらの高さに置いて、すぐ何体も見えるようにする
+    kite.position.y = isFirst
+        ? KITE_START_Y + (KITE_END_Y - KITE_START_Y) * unit(m_rand)
+        : KITE_START_Y - 300.0f * unit(m_rand);
+    kite.speed = KITE_MIN_SPEED + (KITE_MAX_SPEED - KITE_MIN_SPEED) * unit(m_rand);
+    kite.phase = unit(m_rand) * 6.2832f;
+}
+
+void Title::UpdateScene()
+{
+    float deltaTime = g_gameTime->GetFrameDeltaTime();
+    if (deltaTime > 0.1f) { deltaTime = 0.1f; }   // 読み込みなどで止まった時に、ワープしないように
+
+    // カメラを、ゆっくり左右・上下にゆらす
+    const float t = m_timer * CAMERA_SWAY_SPEED * 6.2832f;
+    Vector3 cameraPos = CAMERA_POS;
+    cameraPos.z += sinf(t) * CAMERA_SWAY_Z;
+    cameraPos.y += sinf(t * 1.3f) * CAMERA_SWAY_Y;
+    g_camera3D->SetPosition(cameraPos);
+    g_camera3D->SetTarget(CAMERA_TARGET);
+    g_camera3D->Update();
+    if (m_sky != nullptr)
+    {
+        m_sky->SetPosition(cameraPos);
+    }
+
+    // 凧を上げる。上まで行ったら、また谷の下から
+    for (TitleKite& kite : m_kites)
+    {
+        kite.position.y += kite.speed * deltaTime;
+        if (kite.position.y > KITE_END_Y)
+        {
+            ResetKite(kite, false);
+        }
+        const float sway = sinf(m_timer * 1.1f + kite.phase);
+        Vector3 pos = kite.position;
+        pos.z += sway * KITE_SWAY;
+
+        // カメラのほうを向けて(Enemy::FaceTo と同じ計算)、風で少しかたむける
+        const float dx = cameraPos.x - pos.x;
+        const float dz = cameraPos.z - pos.z;
+        Quaternion tilt, yaw;
+        tilt.SetRotationDegX(sway * KITE_TILT_DEG);
+        yaw.SetRotationY(atan2f(-dz, dx));
+        Quaternion rot = tilt;
+        rot.Multiply(yaw);
+
+        kite.model.SetPosition(pos);
+        kite.model.SetRotation(rot);
+        kite.model.Update();
+    }
+}
+
+void Title::DeleteScene()
+{
+    if (m_map != nullptr)
+    {
+        DeleteGO(m_map);
+        m_map = nullptr;
+    }
+    if (m_sky != nullptr)
+    {
+        DeleteGO(m_sky);
+        m_sky = nullptr;
+    }
 }
 
 void Title::Update()
@@ -193,6 +369,9 @@ void Title::Update()
     m_timer += g_gameTime->GetFrameDeltaTime();
     float blink = 0.6f + 0.4f * sinf(m_timer * 4.0f);
     m_guideFont.SetColor(Premultiply(INK_COLOR, blink));
+
+    // 背景の凧とカメラ(設定画面を開いている間も動かす)
+    UpdateScene();
 
     // 設定画面が開いている間は、タイトルの操作を受け付けない
     if (GameSettings::IsMenuOpen())
@@ -210,6 +389,13 @@ void Title::Update()
     // 難易度をえらぶ(スタートを押す前に)
     UpdateDifficultySelect();
 
+    // 神の羽子板の切りかえ(マウスが乗っている時のクリックは、スタートではなく切りかえ)
+    UpdateOneShotToggle();
+    if (m_isOneShotHover && GameInput::IsClickTrigger())
+    {
+        return;
+    }
+
     // やめるボタン(マウスが乗っている時のクリックは、スタートではなく「やめる」)
     UpdateQuitHover();
     if ((m_isQuitHover && GameInput::IsClickTrigger()) || GameInput::IsPadTrigger(enButtonSelect))
@@ -223,25 +409,28 @@ void Title::Update()
         // ロード画面を出してから、インゲームへ(Gameはロード画面が作る)
         // 優先度を高くして、インゲームの文字より上に描く
         NewGO<Loading>(10, "loading");
+        DeleteScene();   // 背景のマップと空も片づける(ゲームが自分のを作る)
         DeleteGO(this);
     }
 }
 
 void Title::UpdateDifficultySelect()
 {
-    GameSettings::EnDifficulty select = GameSettings::GetDifficulty();
+    int select = (int)GameSettings::GetDifficulty();
+    // えらべる一番右(「神業」は解放されるまでえらべない)
+    const int maxSelect = GameSettings::IsGodUnlocked() ? GameSettings::enDifficultyGod : GameSettings::enDifficultyHard;
 
-    // キーボード(← → / A D)とスティックは、押した瞬間だけ反応させる
+    // キーボード(← → / A D)とスティックは、押した瞬間だけ反応させる。1つずつとなりへ動く
     float stickX = g_pad[0]->GetLStickXF();
     bool left = GameInput::IsMenuLeftPress() || stickX < -STICK_THRESHOLD;
     bool right = GameInput::IsMenuRightPress() || stickX > STICK_THRESHOLD;
     if ((left && m_prevLeft == false) || g_pad[0]->IsTrigger(enButtonLeft))
     {
-        select = GameSettings::enDifficultyEasy;
+        select--;
     }
     if ((right && m_prevRight == false) || g_pad[0]->IsTrigger(enButtonRight))
     {
-        select = GameSettings::enDifficultyHard;
+        select++;
     }
     m_prevLeft = left;
     m_prevRight = right;
@@ -250,38 +439,101 @@ void Title::UpdateDifficultySelect()
     Vector2 mouse;
     if (GameInput::GetMouseUIPosition(mouse) && fabsf(mouse.y - DIFFICULTY_Y) < MOUSE_HIT_HALF_H)
     {
-        if (fabsf(mouse.x - EASY_X) < MOUSE_HIT_HALF_W) { select = GameSettings::enDifficultyEasy; }
-        if (fabsf(mouse.x - HARD_X) < MOUSE_HIT_HALF_W) { select = GameSettings::enDifficultyHard; }
+        for (int i = 0; i <= maxSelect; i++)
+        {
+            if (fabsf(mouse.x - DIFFICULTY_X[i]) < MOUSE_HIT_HALF_W) { select = i; }
+        }
     }
 
-    if (select != GameSettings::GetDifficulty())
+    if (select < 0) { select = 0; }
+    if (select > maxSelect) { select = maxSelect; }
+
+    if (select != (int)GameSettings::GetDifficulty())
     {
-        GameSettings::SetDifficulty(select);
+        GameSettings::SetDifficulty((GameSettings::EnDifficulty)select);
         ApplyDifficultyLook();
     }
 }
 
 void Title::ApplyDifficultyLook()
 {
-    bool isHard = (GameSettings::GetDifficulty() == GameSettings::enDifficultyHard);
+    // まだえらべないのに「神業」になっていたら(念のため)、「難しい」にもどす
+    if (GameSettings::IsGod() && GameSettings::IsGodUnlocked() == false)
+    {
+        GameSettings::SetDifficulty(GameSettings::enDifficultyHard);
+    }
+    const int selected = (int)GameSettings::GetDifficulty();
 
-    // えらんでいる方は「」でかこんで、朱色で大きく
-    SetCenter(m_easyFont, isHard ? EASY_TEXT : L"「かんたん」", EASY_X, DIFFICULTY_Y,
-        isHard ? UNSELECTED_SCALE : SELECTED_SCALE, isHard ? UNSELECTED_COLOR : SHU_COLOR);
-    SetCenter(m_hardFont, isHard ? L"「難しい」" : HARD_TEXT, HARD_X, DIFFICULTY_Y,
-        isHard ? SELECTED_SCALE : UNSELECTED_SCALE, isHard ? SHU_COLOR : UNSELECTED_COLOR);
+    // えらんでいる方は「」でかこんで、朱色で大きく(「神業」は金色)
+    for (int i = 0; i < DIFFICULTY_NUM; i++)
+    {
+        const bool isSelected = (i == selected);
+        const bool isGod = (i == GameSettings::enDifficultyGod);
+        const wchar_t* text = isSelected ? DIFFICULTY_SELECTED_TEXTS[i] : DIFFICULTY_TEXTS[i];
+        Vector4 color = isSelected ? SHU_COLOR : UNSELECTED_COLOR;
+        if (isGod && isSelected) { color = GOLD_INK_COLOR; }
+        if (isGod && GameSettings::IsGodUnlocked() == false)
+        {
+            text = GOD_LOCKED_TEXT;
+            color = UNSELECTED_COLOR;
+        }
+        SetCenter(m_difficultyFonts[i], text, DIFFICULTY_X[i], DIFFICULTY_Y,
+            isSelected ? SELECTED_SCALE : UNSELECTED_SCALE, color);
+    }
 
     // 説明(クリアに必要な点数など)
-    wchar_t text[64];
-    if (isHard)
+    wchar_t text[96];
+    switch (selected)
     {
+    case GameSettings::enDifficultyHard:
         swprintf_s(text, L"凧の動きが2倍!　合格 %d点", GameSettings::CLEAR_SCORE_HARD);
-    }
-    else
-    {
+        break;
+    case GameSettings::enDifficultyGod:
+        swprintf_s(text, L"凧の動きが4倍!　タンクはHP5、凧も多い　合格 %d点", GameSettings::CLEAR_SCORE_GOD);
+        break;
+    default:
         swprintf_s(text, L"合格 %d点", GameSettings::CLEAR_SCORE_EASY);
+        break;
     }
     SetCenter(m_difficultyInfoFont, text, 0.0f, DIFFICULTY_Y - 100.0f, 0.95f, INK_COLOR);
+}
+
+void Title::UpdateOneShotToggle()
+{
+    m_isOneShotHover = false;
+    if (GameSettings::IsOneShotUnlocked() == false)
+    {
+        return;
+    }
+
+    // W S / ↑ ↓ / 十字キー上下(押した瞬間)、またはクリックで切りかえる
+    bool up = GameInput::IsMenuUpPress();
+    bool down = GameInput::IsMenuDownPress();
+    bool toggle = (up && m_prevUp == false) || (down && m_prevDown == false)
+        || g_pad[0]->IsTrigger(enButtonUp) || g_pad[0]->IsTrigger(enButtonDown);
+    m_prevUp = up;
+    m_prevDown = down;
+
+    Vector2 mouse;
+    if (GameInput::GetMouseUIPosition(mouse)
+        && fabsf(mouse.x) < ONE_SHOT_HIT_HALF_W && fabsf(mouse.y - ONE_SHOT_Y) < ONE_SHOT_HIT_HALF_H)
+    {
+        m_isOneShotHover = true;
+        if (GameInput::IsClickTrigger()) { toggle = true; }
+    }
+
+    if (toggle)
+    {
+        GameSettings::SetOneShotOn(GameSettings::IsOneShotOn() == false);
+        ApplyOneShotLook();
+    }
+}
+
+void Title::ApplyOneShotLook()
+{
+    const bool isOn = GameSettings::IsOneShotOn();
+    SetCenter(m_oneShotFont, isOn ? ONE_SHOT_ON_TEXT : ONE_SHOT_OFF_TEXT, 0.0f, ONE_SHOT_Y, ONE_SHOT_SCALE,
+        isOn ? GOLD_INK_COLOR : UNSELECTED_COLOR);
 }
 
 void Title::UpdateQuitHover()
@@ -322,8 +574,12 @@ void Title::QuitGame()
 
 void Title::Render(RenderContext& rc)
 {
-    // 一番うしろに半紙
-    m_background.Draw(rc);
+    // 背景の凧(崖と空は、MainMap と SkyCube が描く)
+    for (TitleKite& kite : m_kites)
+    {
+        kite.model.Draw(rc);
+    }
+
     m_ruleLine.Draw(rc);
 
     m_subTitleFont.Draw(rc);
@@ -335,9 +591,19 @@ void Title::Render(RenderContext& rc)
     //}
     //m_stampFont.Draw(rc);
 
-    m_easyFont.Draw(rc);
-    m_hardFont.Draw(rc);
+    for (FontRender& font : m_difficultyFonts)
+    {
+        font.Draw(rc);
+    }
+    if (GameSettings::IsGodUnlocked() == false)
+    {
+        m_godLockFont.Draw(rc);
+    }
     m_difficultyInfoFont.Draw(rc);
+    if (GameSettings::IsOneShotUnlocked())
+    {
+        m_oneShotFont.Draw(rc);
+    }
     m_selectGuideFont.Draw(rc);
     m_guideFont.Draw(rc);
     m_settingsGuideFont.Draw(rc);

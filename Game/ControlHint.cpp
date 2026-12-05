@@ -5,13 +5,14 @@ namespace
 {
     const wchar_t* HEAD_TEXT = L"操作方法";
 
-    // 上の2行(ICON_LINE_NUM)は「移動」アイコンの右に並べる(移動のなかま)
-    const wchar_t* LINE_TEXTS[] = {
-        L"W A S D",
-        L"ダッシュ：左Shift",
-        L"視点：マウス　　設定：Esc",
-        L"射撃：左クリック　　ねらう：右クリック",
+    // 説明は 2行 × 3列 で、横にならべる(左の列は「移動」アイコンの右)
+    //  [列][行]
+    const wchar_t* LINE_TEXTS[ControlHint::COLUMN_NUM][ControlHint::ROW_NUM] = {
+        { L"W A S D",          L"ダッシュ：左Shift" },
+        { L"視点：マウス",     L"設定：Esc" },
+        { L"射撃：左クリック", L"覗く：右クリック" },
     };
+    const float COLUMN_STEP = 330.0f;      // 列と列の間かく(左はしどうし。画面の座標)
 
     // 文字の大きさ(大きさ1の時)。全角1文字 ≒ 44
     const float FONT_HEIGHT = 44.0f;
@@ -45,25 +46,27 @@ void ControlHint::Init(float left, float top, float scale)
     m_headFont.SetScale(headScale);
     m_headFont.SetPosition(Vector3(left, top, 0.0f));
 
-    float y = top - FONT_HEIGHT * headScale * LINE_GAP_RATE;
-    const float lineStep = FONT_HEIGHT * scale * LINE_GAP_RATE;   // 1行ごとに下がる量
+    const float firstY = top - FONT_HEIGHT * headScale * LINE_GAP_RATE;   // 1行目の上はし
+    const float lineStep = FONT_HEIGHT * scale * LINE_GAP_RATE;            // 1行ごとに下がる量
 
-    // 「移動」アイコン: 上の2行の高さに合わせた正方形(文字の上はしから、2行目の文字の下はしまで)
-    const float iconSize = lineStep * (ICON_LINE_NUM - 1) + FONT_HEIGHT * scale * (1.0f + ICON_EXTRA_RATE);
-    const float iconCenterY = y - (lineStep * (ICON_LINE_NUM - 1) + FONT_HEIGHT * scale) * 0.5f;
+    // 「移動」アイコン: 2行の高さに合わせた正方形(1行目の文字の上はしから、2行目の文字の下はしまで)
+    const float iconSize = lineStep * (ROW_NUM - 1) + FONT_HEIGHT * scale * (1.0f + ICON_EXTRA_RATE);
+    const float iconCenterY = firstY - (lineStep * (ROW_NUM - 1) + FONT_HEIGHT * scale) * 0.5f;
     m_moveIcon.Init(MOVE_ICON_TEXTURE, iconSize, iconSize);
     m_moveIcon.SetPivot(Vector2(0.5f, 0.5f));
     m_moveIcon.SetPosition(Vector3(left + iconSize * 0.5f, iconCenterY, 0.0f));
     m_moveIcon.Update();
-    const float iconTextLeft = left + iconSize + FONT_HEIGHT * scale * ICON_GAP_RATE;   // アイコンの右の文字の左はし
+    const float textLeft = left + iconSize + FONT_HEIGHT * scale * ICON_GAP_RATE;   // 1列目の左はし
 
-    for (int i = 0; i < LINE_NUM; i++)
+    for (int col = 0; col < COLUMN_NUM; col++)
     {
-        m_lineFonts[i].SetText(LINE_TEXTS[i]);
-        m_lineFonts[i].SetScale(scale);
-        float x = (i < ICON_LINE_NUM) ? iconTextLeft : left;
-        m_lineFonts[i].SetPosition(Vector3(x, y, 0.0f));
-        y -= lineStep;
+        for (int row = 0; row < ROW_NUM; row++)
+        {
+            FontRender& font = m_lineFonts[col][row];
+            font.SetText(LINE_TEXTS[col][row]);
+            font.SetScale(scale);
+            font.SetPosition(Vector3(textLeft + COLUMN_STEP * col, firstY - lineStep * row, 0.0f));
+        }
     }
 
     SetAlpha(1.0f);
@@ -73,10 +76,13 @@ void ControlHint::SetAlpha(float alpha)
 {
     m_headFont.SetColor(Premultiply(HEAD_COLOR, alpha));
     m_headFont.SetShadowParam(true, EDGE_SIZE, Premultiply(EDGE_COLOR, alpha));
-    for (FontRender& font : m_lineFonts)
+    for (auto& column : m_lineFonts)
     {
-        font.SetColor(Premultiply(LINE_COLOR, alpha));
-        font.SetShadowParam(true, EDGE_SIZE, Premultiply(EDGE_COLOR, alpha));
+        for (FontRender& font : column)
+        {
+            font.SetColor(Premultiply(LINE_COLOR, alpha));
+            font.SetShadowParam(true, EDGE_SIZE, Premultiply(EDGE_COLOR, alpha));
+        }
     }
     // アイコン(画像の色はそのまま、透明度だけ変える)
     m_moveIcon.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, alpha));
@@ -87,8 +93,11 @@ void ControlHint::Draw(RenderContext& rc)
 {
     m_headFont.Draw(rc);
     m_moveIcon.Draw(rc);
-    for (FontRender& font : m_lineFonts)
+    for (auto& column : m_lineFonts)
     {
-        font.Draw(rc);
+        for (FontRender& font : column)
+        {
+            font.Draw(rc);
+        }
     }
 }

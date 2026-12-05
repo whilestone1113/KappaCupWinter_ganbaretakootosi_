@@ -6,7 +6,9 @@ class GameCamera;
 // 屋台(凧落とし屋)の店主
 //  ・ゲームが始まる前に、プレイヤーは店の外にいる
 //  ・歩いて店主に近づき、クリックで話しかける(会話はクリックで進む)
+//  ・会話の最後に「試し打ちしていくかい？」と聞く(する / すぐ本番へ)
 //  ・会話が終わったら、画面を暗くして崖の前(ゲームをする所)へ移動する
+//  ・試し打ちをえらんだ時は、崖の前で凧を3つ落とすまで(Enter / Y でスキップ)練習してから本番
 //  ・そのあと Loading が「3・2・1・スタート！」を始める
 //  ・店主はゲーム中も、屋台の中に立っている
 class Shopkeeper : public IGameObject
@@ -28,14 +30,25 @@ private:
         enState_Wait,      // ロード中(まだ何もしない)
         enState_Walk,      // 店の外を歩ける。近づくと「クリックで話しかける」
         enState_Talk,      // 会話中(クリックで次の文へ)
+        enState_Choice,    // 「試し打ちしていくかい？」(する / しない をえらぶ)
         enState_FadeOut,   // 画面を暗くする
         enState_FadeIn,    // 崖の前へ移動して、画面を明るくする
+        enState_Practice,  // 試し打ち中(凧を何個か落とすか、スキップで終わる)
+        enState_PracticeEnd, // 試し打ちおしまい(店主のひとこと → 本番へ)
+        enState_PracticeFadeOut, // 試し打ちのあと、画面を暗くする(真っ暗な間に凧・得点・立ち位置を最初に戻す)
+        enState_PracticeFadeIn,  // 画面を明るくして、本番へ
         enState_Finished,  // おしまい(ゲーム中は立っているだけ)
     };
 
     void UpdateWalk();
     void UpdateTalk();
+    void UpdateChoice();
     void UpdateFade();
+    void UpdatePractice();
+    void EndPractice();                  // 試し打ちの記録を消して、本番の前の状態に戻す
+    void WarpToPlayPosition();           // 崖の前へ移動して、谷のほうを向く
+    void SetChoice(int index);           // えらんでいる答えを変える(0 = する、1 = しない)
+    void SetBoxText(const wchar_t* text); // 会話の箱に、文を全部いっぺんに出す
     void UpdateHeadMark();               // 頭の上の「▼」
     void UpdateModelMotion();            // 息をしているような動き、しゃべる時のはね
     void SetLine(int index);             // 会話の index 番目の文を出し始める
@@ -68,6 +81,21 @@ private:
     int   m_lineIndex = 0;              // 今の文の番号
     float m_shownChars = 0.0f;          // 今、何文字目まで出ているか(1文字ずつ出す)
     wchar_t m_textBuffer[128] = {};
+
+    // 試し打ちするかの答え(会話の箱の中に、横にならべる)
+    static constexpr int CHOICE_NUM = 2;
+    FontRender   m_choiceFonts[CHOICE_NUM];
+    SpriteRender m_choiceCursor;        // えらんでいる答えの後ろの、金色の帯
+    FontRender   m_choiceArrowFonts[2]; // えらんでいる答えの左右の「＜」「＞」
+    FontRender   m_choiceHintFont;      // 「えらぶ：Aキー・Dキー ／ 十字キー　決定：クリック・Enter ／ Aボタン」
+    int   m_choice = 0;                 // 0 = 試し打ちする、1 = すぐ本番へ
+    bool  m_isPractice = false;         // 試し打ちをえらんだか
+    bool  m_isStickNeutral = true;      // スティックを真ん中に戻したか(倒しっぱなしで何回も動かないように)
+
+    // 試し打ち中の案内(画面の上)
+    FontRender m_practiceFont;          // 「試し打ち　凧を3つ落としてみよう　1 / 3」
+    FontRender m_practiceSkipFont;      // 「Enter / Yボタン で本番へ」
+    float m_practiceEndTimer = 0.0f;    // 試し打ちおしまいの、店主のひとことを出しておく時間
 
     // 画面を暗くする黒い幕
     SpriteRender m_fade;

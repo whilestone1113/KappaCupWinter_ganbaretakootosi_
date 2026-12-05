@@ -1,18 +1,40 @@
 ﻿#pragma once
 
-// タイトル画面(リザルト画面のスコア票と同じ、習字の半紙 + 筆文字の見た目)
-//  ・背景は半紙(Assets/sprite/hanshi.DDS)
-//  ・文字は墨色の筆文字。えらんでいる難易度は朱色
+#include <random>
+
+class MainMap;
+
+// タイトル画面
+//  ・背景は 3D の崖(ゲームと同じマップ)。谷から凧が何体も上がっていく姿を、谷の中から見上げる
+//  ・文字は墨色の筆文字(背景の上でも読めるように、クリーム色のふちどり)。えらんでいる難易度は朱色
 //  ・ゲーム名の横の朱色のハンコ「冬」は、今は出していない(Title::Render)
 class Title : public IGameObject
 {
 public:
+	~Title();
 	bool Start();
 	void Update();
 	void Render(RenderContext& rc);
 
 private:
-	SpriteRender m_background;        // 半紙
+	// ---- 背景の 3D(崖と、上がっていく凧) ----
+	void InitScene();
+	void UpdateScene();               // 凧を上げて、カメラをゆっくり動かす
+	void DeleteScene();               // マップと空を消す(タイトルをぬける時)
+	struct TitleKite
+	{
+		ModelRender model;
+		Vector3 position;             // 今の位置(y が上がっていく)
+		float speed = 200.0f;         // 上がる速さ(cm/秒)
+		float phase = 0.0f;           // ゆれのずれ
+	};
+	void ResetKite(TitleKite& kite, bool isFirst);   // 凧を谷の下(または、最初はばらばらの高さ)に置きなおす
+	static constexpr int KITE_NUM = 10;
+	TitleKite  m_kites[KITE_NUM];
+	MainMap*   m_map = nullptr;
+	SkyCube*   m_sky = nullptr;
+	std::mt19937 m_rand{ std::random_device{}() };
+
 	SpriteRender m_ruleLine;          // ゲーム名の下の、墨の線
 	SpriteRender m_stampFrame[4];     // ハンコのわく(上・下・左・右)
 
@@ -22,15 +44,25 @@ private:
 	FontRender m_guideFont;           // 「Aボタン / クリックで はじめる」(点滅)
 	FontRender m_settingsGuideFont;   // 「ESC / START : 設定」
 
-	// ---- 難易度えらび(かんたん / 難しい) ----
+	// ---- 難易度えらび(かんたん / 難しい / 神業) ----
+	//  「神業」は、「難しい」で10000点以上とるまで「？？？」でえらべない
 	void UpdateDifficultySelect();    // 入力で難易度をえらぶ
 	void ApplyDifficultyLook();       // えらんでいる方を目立たせる
-	FontRender m_easyFont;            // 「かんたん」
-	FontRender m_hardFont;            // 「難しい」
+	static constexpr int DIFFICULTY_NUM = 3;
+	FontRender m_difficultyFonts[DIFFICULTY_NUM];   // 「かんたん」「難しい」「神業」
+	FontRender m_godLockFont;         // 「神業」がえらべない時の、解放のしかた
 	FontRender m_difficultyInfoFont;  // えらんでいる難易度の説明
 	FontRender m_selectGuideFont;     // 「A D / 十字キー : 難易度をえらぶ」
 	bool m_prevLeft = false;          // 前のフレームで左を押していたか(押した瞬間を調べる用)
 	bool m_prevRight = false;
+
+	// ---- 神の羽子板(「神業」をクリアすると出てくる。使う / 使わない を切りかえる) ----
+	void UpdateOneShotToggle();       // 入力(W S / ↑ ↓ / 十字キー上下 / クリック)で切りかえる
+	void ApplyOneShotLook();
+	FontRender m_oneShotFont;         // 「神の羽子板(ボスも一撃)：使う」
+	bool m_isOneShotHover = false;    // マウスが乗っているか(乗っている時のクリックは、スタートではなく切りかえ)
+	bool m_prevUp = false;
+	bool m_prevDown = false;
 
 	// ---- やめるボタン(右下) ----
 	void UpdateQuitHover();           // マウスが乗っているか調べる

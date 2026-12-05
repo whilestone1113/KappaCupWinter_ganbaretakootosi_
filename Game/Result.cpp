@@ -279,7 +279,7 @@ bool Result::Start()
 
     // ---- ハンコ ----
     //  クリア: 朱色で大きい「合格」 / クリアできなかった: 藍色で小さめの「不合格」
-    m_isClear = (score >= GameSettings::GetClearScore());   // かんたん 1700点 / 難しい 2500点
+    m_isClear = (score >= GameSettings::GetClearScore());   // かんたん 1700点 / 難しい 2500点 / 神業 10000点
     if (m_isClear)
     {
         SetupText(m_stamp, L"合格", STAMP_X, STAMP_Y, 4.3f, Vector4(0.86f, 0.08f, 0.06f, 0.88f), false);
@@ -327,6 +327,28 @@ bool Result::Start()
         m_guideTime = m_rankTime + RANK_POP_TIME + GUIDE_DELAY;
     }
     m_guide.appearTime = m_guideTime;
+
+    // ---- ごほうびの解放(1回だけ。settings.ini に保存される) ----
+    const wchar_t* unlockText = nullptr;
+    const GameSettings::EnDifficulty difficulty = GameSettings::GetDifficulty();
+    if (difficulty == GameSettings::enDifficultyHard
+        && score >= GameSettings::GOD_UNLOCK_SCORE && GameSettings::IsGodUnlocked() == false)
+    {
+        GameSettings::UnlockGod();
+        unlockText = L"難易度「神業」解放！";
+    }
+    else if (difficulty == GameSettings::enDifficultyGod
+        && m_isClear && GameSettings::IsOneShotUnlocked() == false)
+    {
+        GameSettings::UnlockOneShot();
+        unlockText = L"「神の羽子板」解放！　ボスも一撃";
+    }
+    if (unlockText != nullptr)
+    {
+        SetupText(m_unlock, unlockText, 0.0f, -450.0f, 1.3f, Vector4(0.85f, 0.62f, 0.08f, 1.0f), false);
+        m_unlock.appearTime = m_guideTime;
+        m_hasUnlock = true;
+    }
 
     return true;
 }
@@ -444,6 +466,14 @@ void Result::Update()
         m_rank.font.SetShadowParam(true, 2.5f, Premultiply(m_rankEdgeColor, p));
     }
 
+    // ごほうびの解放(案内といっしょに、ドンと出る)
+    if (m_hasUnlock)
+    {
+        UpdatePop(m_unlock, RANK_POP_TIME, RANK_START_SCALE, Vector2(0.0f, 0.0f));
+        float p = Clamp01((m_timer - m_unlock.appearTime) / RANK_POP_TIME);
+        m_unlock.font.SetShadowParam(true, 2.5f, Premultiply(Vector4(0.45f, 0.30f, 0.02f, 1.0f), p));
+    }
+
     // 案内は、ふわっと出て点滅する
     UpdatePop(m_guide, 0.3f, 1.0f, Vector2(0.0f, 0.0f));
     if (m_timer >= m_guideTime + 0.3f)
@@ -487,5 +517,9 @@ void Result::Render(RenderContext& rc)
     if (m_timer >= m_guide.appearTime)
     {
         m_guide.font.Draw(rc);
+    }
+    if (m_hasUnlock && m_timer >= m_unlock.appearTime)
+    {
+        m_unlock.font.Draw(rc);
     }
 }

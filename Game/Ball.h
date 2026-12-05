@@ -15,6 +15,9 @@ public:
     void Update();
     void Render(RenderContext& rc);
 
+    // 飛んでいる弾を消す(試し打ちが終わった時に、残った弾が本番で当たらないように)
+    void Cancel() { Park(); }
+
     // 飛んでいない(使える)状態か
     bool IsDead() const
     {
