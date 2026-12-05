@@ -58,6 +58,7 @@ private:
     float      m_timeLimit = TIME_LIMIT;
     bool       m_isTimeUp = false;     // 0になったらtrue
     FontRender m_timerFont;            // 時間の表示
+    FontRender m_difficultyFont;       // 左上の「難易度　難しい」(今どの難易度で遊んでいるか)
 
     std::mt19937 m_rand{ std::random_device{}() };
 

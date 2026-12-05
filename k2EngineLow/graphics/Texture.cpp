@@ -17,7 +17,7 @@ namespace nsK2EngineLow {
 			static std::map<std::wstring, CachedDDSTexture> cache;
 			return cache;
 		}
-		const int DDS_LOAD_RETRY = 3;	// 読み込みに失敗した時に、やり直す回数
+		const int DDS_LOAD_RETRY = 30;	// 読み込みに失敗した時に、やり直す回数
 	}
 	Texture::Texture(const wchar_t* filePath)
 	{
@@ -105,7 +105,7 @@ namespace nsK2EngineLow {
 		// ディスクの読み込みが一瞬失敗することがあるので、少し待って何回かやり直す
 		for (int tryNo = 0; tryNo < DDS_LOAD_RETRY && FAILED(hr); tryNo++) {
 			if (tryNo > 0) {
-				Sleep(50);
+				Sleep(100);
 			}
 			DirectX::ResourceUploadBatch re(device);
 			re.Begin();

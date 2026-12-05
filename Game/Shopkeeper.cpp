@@ -65,9 +65,15 @@ namespace
     const int   PRACTICE_GOAL = 3;                   // 何個落としたら試し打ちおしまいか
     const float PRACTICE_TEXT_Y = 400.0f;            // 試し打ちの案内の上はし(上の「残り時間」の下)
     const float PRACTICE_SKIP_Y = 345.0f;
-    const wchar_t* PRACTICE_SKIP_TEXT = L"Enter / Yボタン で本番へ";
-    const wchar_t* PRACTICE_END_TEXT = L"いい腕だ！\nさあ、本番いくよ！";
+    const wchar_t* PRACTICE_SKIP_TEXT = L"Enter / Yボタン で試し打ちを終える";
     const float PRACTICE_END_TIME = 1.8f;            // 店主のひとことを出しておく時間(秒)
+    // 試し打ちを終えるかの確認(会話の箱の中。答えは CHOICE_X の左右)
+    const wchar_t* PRACTICE_CONFIRM_TEXT = L"チュートリアルを終えますか？";
+    const wchar_t* PRACTICE_CONFIRM_GOAL_TEXT = L"いい腕だ！　チュートリアルを終えますか？";
+    const wchar_t* CONFIRM_TEXTS[] = { L"はい", L"いいえ" };
+    // 「いいえ」のあと(自由に試し打ち)
+    const wchar_t* PRACTICE_FREE_TEXT = L"自由に試し打ち中　本番は、屋台の店主に話しかけてね";
+    const wchar_t* PRACTICE_START_TEXT = L"よし、腕はあったまったね！\nさあ、本番いくよ！";
 
     // 会話の箱(画面の下の真ん中。画面の真ん中が 0,0。右と上がプラス)
     const float BOX_WIDTH = 1000.0f;
@@ -207,13 +213,12 @@ bool Shopkeeper::Start()
     const float choiceCenterY = CHOICE_Y - 44.0f * CHOICE_SCALE * 0.5f;   // 文字の高さのまん中
     SetupBox(m_choiceCursor, CHOICE_CURSOR_WIDTH, CHOICE_CURSOR_HEIGHT,
         Vector3(CHOICE_X[0], choiceCenterY, 0.0f), CHOICE_CURSOR_COLOR);
-    for (int i = 0; i < CHOICE_NUM; i++)
+    for (FontRender& font : m_choiceFonts)
     {
-        m_choiceFonts[i].SetText(CHOICE_TEXTS[i]);
-        m_choiceFonts[i].SetScale(CHOICE_SCALE);
-        m_choiceFonts[i].SetPosition(Vector3(CHOICE_X[i] - EstimateWidth(CHOICE_TEXTS[i]) * CHOICE_SCALE * 0.5f, CHOICE_Y, 0.0f));
-        m_choiceFonts[i].SetShadowParam(true, 2.0f, BLACK_COLOR);
+        font.SetScale(CHOICE_SCALE);
+        font.SetShadowParam(true, 2.0f, BLACK_COLOR);
     }
+    SetChoiceTexts(CHOICE_TEXTS[0], CHOICE_TEXTS[1]);
     // えらんでいる答えの左右の「＜」「＞」(左右で動かせることが分かるように)
     m_choiceArrowFonts[0].SetText(L"＜");
     m_choiceArrowFonts[1].SetText(L"＞");
@@ -281,8 +286,16 @@ void Shopkeeper::Update()
         UpdateFade();
         break;
     case enState_Practice:
-    case enState_PracticeEnd:
         UpdatePractice();
+        break;
+    case enState_PracticeConfirm:
+        UpdatePracticeConfirm();
+        break;
+    case enState_PracticeFree:
+        UpdatePracticeFree();
+        break;
+    case enState_PracticeEnd:
+        UpdatePracticeEnd();
         break;
     default:
         break;
@@ -372,6 +385,7 @@ void Shopkeeper::UpdateTalk()
             // 会話おしまい。試し打ちしていくか聞く
             m_state = enState_Choice;
             SetBoxText(CHOICE_QUESTION);
+            SetChoiceTexts(CHOICE_TEXTS[0], CHOICE_TEXTS[1]);
             SetChoice(0);
             m_isStickNeutral = false;   // 会話中にスティックを倒していても、すぐには動かさない
             return;
@@ -399,6 +413,17 @@ void Shopkeeper::SetBoxText(const wchar_t* text)
     m_textFont.SetText(m_textBuffer);
 }
 
+void Shopkeeper::SetChoiceTexts(const wchar_t* left, const wchar_t* right)
+{
+    m_choiceTexts[0] = left;
+    m_choiceTexts[1] = right;
+    for (int i = 0; i < CHOICE_NUM; i++)
+    {
+        m_choiceFonts[i].SetText(m_choiceTexts[i]);
+        m_choiceFonts[i].SetPosition(Vector3(CHOICE_X[i] - EstimateWidth(m_choiceTexts[i]) * CHOICE_SCALE * 0.5f, CHOICE_Y, 0.0f));
+    }
+}
+
 void Shopkeeper::SetChoice(int index)
 {
     m_choice = index;
@@ -412,7 +437,7 @@ void Shopkeeper::SetChoice(int index)
     m_choiceCursor.Update();
 
     // 「＜」「＞」を、えらんでいる答えの文字の左右に置く
-    const float halfText = EstimateWidth(CHOICE_TEXTS[m_choice]) * CHOICE_SCALE * 0.5f;
+    const float halfText = EstimateWidth(m_choiceTexts[m_choice]) * CHOICE_SCALE * 0.5f;
     const float arrowWidth = 44.0f * CHOICE_SCALE;
     m_choiceArrowFonts[0].SetPosition(Vector3(CHOICE_X[m_choice] - halfText - CHOICE_ARROW_GAP - arrowWidth, CHOICE_Y, 0.0f));
     m_choiceArrowFonts[1].SetPosition(Vector3(CHOICE_X[m_choice] + halfText + CHOICE_ARROW_GAP, CHOICE_Y, 0.0f));
@@ -421,21 +446,7 @@ void Shopkeeper::SetChoice(int index)
 void Shopkeeper::UpdateChoice()
 {
     TurnCameraToShopkeeper();
-
-    // 左右でえらぶ(← → / A D、コントローラーは十字キーか左スティック)
-    const float stickX = g_pad[0]->GetLStickXF();
-    const bool stickLeft = m_isStickNeutral && stickX < -STICK_THRESHOLD;
-    const bool stickRight = m_isStickNeutral && stickX > STICK_THRESHOLD;
-    m_isStickNeutral = fabsf(stickX) < STICK_THRESHOLD;
-
-    if (GameInput::IsMenuLeftPress() || GameInput::IsPadTrigger(enButtonLeft) || stickLeft)
-    {
-        SetChoice(0);
-    }
-    else if (GameInput::IsMenuRightPress() || GameInput::IsPadTrigger(enButtonRight) || stickRight)
-    {
-        SetChoice(1);
-    }
+    UpdateChoiceInput();
 
     if (IsTalkTrigger())
     {
@@ -450,23 +461,30 @@ void Shopkeeper::UpdateChoice()
     }
 }
 
+void Shopkeeper::UpdateChoiceInput()
+{
+    // 左右でえらぶ(← → / A D、コントローラーは十字キーか左スティック)
+    const float stickX = g_pad[0]->GetLStickXF();
+    const bool stickLeft = m_isStickNeutral && stickX < -STICK_THRESHOLD;
+    const bool stickRight = m_isStickNeutral && stickX > STICK_THRESHOLD;
+    m_isStickNeutral = fabsf(stickX) < STICK_THRESHOLD;
+
+    if (GameInput::IsMenuLeftPress() || GameInput::IsPadTrigger(enButtonLeft) || stickLeft)
+    {
+        SetChoice(0);
+    }
+    else if (GameInput::IsMenuRightPress() || GameInput::IsPadTrigger(enButtonRight) || stickRight)
+    {
+        SetChoice(1);
+    }
+}
+
 void Shopkeeper::UpdatePractice()
 {
-    // Enter / Y ボタンで、いつでも本番へ
+    // Enter / Y ボタンで、とちゅうでも「チュートリアルを終えますか？」
     if (GameInput::IsMenuDecideTrigger() || GameInput::IsPadTrigger(enButtonY))
     {
-        m_state = enState_PracticeFadeOut;   // 暗くしてから、最初の状態に戻す
-        return;
-    }
-
-    if (m_state == enState_PracticeEnd)
-    {
-        // 店主のひとことを少し出してから、暗くして本番へ
-        m_practiceEndTimer -= DELTA_TIME;
-        if (m_practiceEndTimer <= 0.0f)
-        {
-            m_state = enState_PracticeFadeOut;
-        }
+        OpenPracticeConfirm(false);
         return;
     }
 
@@ -474,14 +492,74 @@ void Shopkeeper::UpdatePractice()
     int count = Enemy::GetDefeatedCount();
     if (count >= PRACTICE_GOAL)
     {
-        count = PRACTICE_GOAL;
-        m_state = enState_PracticeEnd;
-        m_practiceEndTimer = PRACTICE_END_TIME;
-        SetBoxText(PRACTICE_END_TEXT);
+        OpenPracticeConfirm(true);
+        return;
     }
     wchar_t text[64];
     swprintf_s(text, L"試し打ち　凧を%dつ落としてみよう　%d / %d", PRACTICE_GOAL, count, PRACTICE_GOAL);
     SetupFontCenter(m_practiceFont, text, PRACTICE_TEXT_Y, 1.0f);
+}
+
+void Shopkeeper::OpenPracticeConfirm(bool isGoal)
+{
+    // 聞いている間はゲームを止める(スタート待ち + 試し打ちでない = 止まる)
+    GameSettings::SetPractice(false);
+    m_state = enState_PracticeConfirm;
+    SetBoxText(isGoal ? PRACTICE_CONFIRM_GOAL_TEXT : PRACTICE_CONFIRM_TEXT);
+    SetChoiceTexts(CONFIRM_TEXTS[0], CONFIRM_TEXTS[1]);
+    SetChoice(0);               // 最初は「はい」
+    m_isStickNeutral = false;   // 倒しっぱなしのスティックで、すぐには動かさない
+}
+
+void Shopkeeper::UpdatePracticeConfirm()
+{
+    UpdateChoiceInput();
+    if (IsTalkTrigger() == false)
+    {
+        return;
+    }
+    if (m_choice == 0)
+    {
+        // はい: 暗くしてから、最初の状態に戻して本番へ
+        m_state = enState_PracticeFadeOut;
+    }
+    else
+    {
+        // いいえ: そのまま自由に試し打ち。本番は店主に話しかけてから
+        m_state = enState_PracticeFree;
+        GameSettings::SetPractice(true);
+        SetupFontCenter(m_practiceFont, PRACTICE_FREE_TEXT, PRACTICE_TEXT_Y, 0.9f);
+    }
+}
+
+void Shopkeeper::UpdatePracticeFree()
+{
+    m_isNear = IsNear();
+
+    // 「クリックで話しかける」を点滅させる(話しかける前と同じ)
+    float blink = 0.6f + 0.4f * cosf(m_blinkTimer * BLINK_SPEED * 6.2832f);
+    m_talkPromptFont.SetColor(Premultiply(GOLD_COLOR, blink));
+    m_talkPromptFont.SetShadowParam(true, EDGE_SIZE, Premultiply(BLACK_COLOR, blink));
+
+    if (m_isNear && IsTalkTrigger())
+    {
+        // 店主のひとことを出して、本番へ(しゃべっている間はゲームを止める)
+        GameSettings::SetPractice(false);
+        m_state = enState_PracticeEnd;
+        m_practiceEndTimer = PRACTICE_END_TIME;
+        SetBoxText(PRACTICE_START_TEXT);
+    }
+}
+
+void Shopkeeper::UpdatePracticeEnd()
+{
+    TurnCameraToShopkeeper();
+    // 店主のひとことを少し出してから、暗くして本番へ
+    m_practiceEndTimer -= DELTA_TIME;
+    if (m_practiceEndTimer <= 0.0f)
+    {
+        m_state = enState_PracticeFadeOut;
+    }
 }
 
 void Shopkeeper::EndPractice()
@@ -601,9 +679,9 @@ void Shopkeeper::SetFade(float alpha)
 
 void Shopkeeper::UpdateHeadMark()
 {
-    // 話しかける前だけ、店主の頭の上で上下にゆれる「▼」を出す
+    // 話しかける前(と、自由に試し打ち中)だけ、店主の頭の上で上下にゆれる「▼」を出す
     m_isHeadMarkVisible = false;
-    if (m_state != enState_Walk)
+    if (m_state != enState_Walk && m_state != enState_PracticeFree)
     {
         return;
     }
@@ -641,8 +719,22 @@ void Shopkeeper::Render(RenderContext& rc)
         }
     }
 
-    // 会話の箱(会話中・答えをえらぶ間・試し打ちおしまいのひとこと)
-    if (m_state == enState_Talk || m_state == enState_Choice || m_state == enState_PracticeEnd)
+    // 自由に試し打ち中: 店主の頭の上の「▼」と、近くにいる時の「クリックで話しかける」
+    if (m_state == enState_PracticeFree)
+    {
+        if (m_isHeadMarkVisible)
+        {
+            m_headMarkFont.Draw(rc);
+        }
+        if (m_isNear)
+        {
+            m_talkPromptFont.Draw(rc);
+        }
+    }
+
+    // 会話の箱(会話中・答えをえらぶ間・試し打ちを終えるかの確認・試し打ちおしまいのひとこと)
+    const bool isChoosing = (m_state == enState_Choice || m_state == enState_PracticeConfirm);
+    if (m_state == enState_Talk || isChoosing || m_state == enState_PracticeEnd)
     {
         m_boxFrame.Draw(rc);
         m_boxBack.Draw(rc);
@@ -654,7 +746,7 @@ void Shopkeeper::Render(RenderContext& rc)
     {
         m_nextFont.Draw(rc);
     }
-    if (m_state == enState_Choice)
+    if (isChoosing)
     {
         m_choiceCursor.Draw(rc);
         for (FontRender& font : m_choiceFonts)
@@ -669,10 +761,14 @@ void Shopkeeper::Render(RenderContext& rc)
     }
 
     // 試し打ち中の案内
-    if (m_state == enState_Practice || m_state == enState_PracticeEnd)
+    if (m_state == enState_Practice)
     {
         m_practiceFont.Draw(rc);
         m_practiceSkipFont.Draw(rc);
+    }
+    else if (m_state == enState_PracticeFree)
+    {
+        m_practiceFont.Draw(rc);   // 「自由に試し打ち中　本番は、屋台の店主に話しかけてね」
     }
 
     if (m_fadeAlpha > 0.0f)

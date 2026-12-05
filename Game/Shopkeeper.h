@@ -8,7 +8,9 @@ class GameCamera;
 //  ・歩いて店主に近づき、クリックで話しかける(会話はクリックで進む)
 //  ・会話の最後に「試し打ちしていくかい？」と聞く(する / すぐ本番へ)
 //  ・会話が終わったら、画面を暗くして崖の前(ゲームをする所)へ移動する
-//  ・試し打ちをえらんだ時は、崖の前で凧を3つ落とすまで(Enter / Y でスキップ)練習してから本番
+//  ・試し打ちをえらんだ時は、崖の前で凧を3つ落とすまで練習する(Enter / Y で、とちゅうでも終われる)
+//    → 「チュートリアルを終えますか？」と聞く。「はい」なら本番へ
+//    → 「いいえ」なら、そのまま自由に練習。店主に話しかけたら本番へ
 //  ・そのあと Loading が「3・2・1・スタート！」を始める
 //  ・店主はゲーム中も、屋台の中に立っている
 class Shopkeeper : public IGameObject
@@ -34,6 +36,8 @@ private:
         enState_FadeOut,   // 画面を暗くする
         enState_FadeIn,    // 崖の前へ移動して、画面を明るくする
         enState_Practice,  // 試し打ち中(凧を何個か落とすか、スキップで終わる)
+        enState_PracticeConfirm, // 「チュートリアルを終えますか？」(はい / いいえ。聞いている間はゲームを止める)
+        enState_PracticeFree,    // 「いいえ」のあと、自由に試し打ち。店主に話しかけたら本番へ
         enState_PracticeEnd, // 試し打ちおしまい(店主のひとこと → 本番へ)
         enState_PracticeFadeOut, // 試し打ちのあと、画面を暗くする(真っ暗な間に凧・得点・立ち位置を最初に戻す)
         enState_PracticeFadeIn,  // 画面を明るくして、本番へ
@@ -45,9 +49,15 @@ private:
     void UpdateChoice();
     void UpdateFade();
     void UpdatePractice();
+    void OpenPracticeConfirm(bool isGoal); // 「チュートリアルを終えますか？」を出す(isGoal = 目標の数を落とした)
+    void UpdatePracticeConfirm();
+    void UpdatePracticeFree();
+    void UpdatePracticeEnd();
     void EndPractice();                  // 試し打ちの記録を消して、本番の前の状態に戻す
     void WarpToPlayPosition();           // 崖の前へ移動して、谷のほうを向く
-    void SetChoice(int index);           // えらんでいる答えを変える(0 = する、1 = しない)
+    void UpdateChoiceInput();            // 左右で答えをえらぶ
+    void SetChoiceTexts(const wchar_t* left, const wchar_t* right); // 答えの文字を変える
+    void SetChoice(int index);           // えらんでいる答えを変える(0 = 左、1 = 右)
     void SetBoxText(const wchar_t* text); // 会話の箱に、文を全部いっぺんに出す
     void UpdateHeadMark();               // 頭の上の「▼」
     void UpdateModelMotion();            // 息をしているような動き、しゃべる時のはね
@@ -85,6 +95,7 @@ private:
     // 試し打ちするかの答え(会話の箱の中に、横にならべる)
     static constexpr int CHOICE_NUM = 2;
     FontRender   m_choiceFonts[CHOICE_NUM];
+    const wchar_t* m_choiceTexts[CHOICE_NUM] = {};   // 今の答えの文字(「試し打ちする / すぐ本番へ」か「はい / いいえ」)
     SpriteRender m_choiceCursor;        // えらんでいる答えの後ろの、金色の帯
     FontRender   m_choiceArrowFonts[2]; // えらんでいる答えの左右の「＜」「＞」
     FontRender   m_choiceHintFont;      // 「えらぶ：Aキー・Dキー ／ 十字キー　決定：クリック・Enter ／ Aボタン」

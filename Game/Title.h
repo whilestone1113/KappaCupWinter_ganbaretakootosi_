@@ -5,7 +5,7 @@
 class MainMap;
 
 // タイトル画面
-//  ・背景は 3D の崖(ゲームと同じマップ)。谷から凧が何体も上がっていく姿を、谷の中から見上げる
+//  ・背景は 3D の崖(ゲームと同じマップ)。崖の上から雲海を見わたし、雲海の中から凧が何体も上がってくる
 //  ・文字は墨色の筆文字(背景の上でも読めるように、クリーム色のふちどり)。えらんでいる難易度は朱色
 //  ・ゲーム名の横の朱色のハンコ「冬」は、今は出していない(Title::Render)
 class Title : public IGameObject
@@ -63,6 +63,21 @@ private:
 	bool m_isOneShotHover = false;    // マウスが乗っているか(乗っている時のクリックは、スタートではなく切りかえ)
 	bool m_prevUp = false;
 	bool m_prevDown = false;
+
+	// ---- はじめる前の確認(「「難しい」で はじめますか？」 はい / いいえ) ----
+	void OpenConfirm();               // 確認を出す
+	void UpdateConfirm();             // はい / いいえ をえらぶ
+	void ApplyConfirmLook();          // えらんでいる方を目立たせる
+	void StartGame();                 // ロード画面へ進む
+	bool m_isConfirm = false;         // 確認を出しているか
+	int  m_confirmCursor = 0;         // 0 = はい、1 = いいえ
+	SpriteRender m_confirmVeil;       // 後ろをうす暗くする
+	SpriteRender m_confirmBack;       // 確認のわく(和紙っぽいクリーム色)
+	FontRender m_confirmFont;         // 「「難しい」で はじめますか？」
+	FontRender m_confirmInfoFont;     // 難易度の説明
+	FontRender m_confirmYesFont;      // 「はい」
+	FontRender m_confirmNoFont;       // 「いいえ」
+	FontRender m_confirmGuideFont;    // 操作の案内
 
 	// ---- やめるボタン(右下) ----
 	void UpdateQuitHover();           // マウスが乗っているか調べる

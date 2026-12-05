@@ -20,12 +20,16 @@ namespace nsK2Engine {
 		m_aabbMin = { FLT_MAX,  FLT_MAX,  FLT_MAX };
 
 		m_isInViewFrustum = false;
+		int behindCameraCount = 0;	// number of AABB corners behind the camera (w <= 0)
 		for (Vector4 v : m_aabbWorldVertexPositions) {
 
 			m_aabbMax.Max({ v.x, v.y, v.z });
 			m_aabbMin.Min({ v.x, v.y, v.z });
 
 			viewProjMatrix.Apply(v);
+			if (v.w <= 0.0f) {
+				behindCameraCount++;
+			}
 			v.x /= fabsf(v.w);
 			v.y /= fabsf(v.w);
 			v.z /= fabsf(v.w);
@@ -43,6 +47,14 @@ namespace nsK2Engine {
 			) {
 			//‰æ–Ê‚É‰f‚éB
 			m_isInViewFrustum = true;
+		}
+		// Fix: dividing by |w| mirrors corners behind the camera, so a big model (e.g. the cloud sea)
+		// that the camera is above/inside could be culled wrongly. If it straddles the camera plane, draw it.
+		if (behindCameraCount > 0 && behindCameraCount < 8) {
+			m_isInViewFrustum = true;
+		}
+		else if (behindCameraCount == 8) {
+			m_isInViewFrustum = false;	// entirely behind the camera
 		}
 	}
 	bool GemometryData::IsShadowCaster() const

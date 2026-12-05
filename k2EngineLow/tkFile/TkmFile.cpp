@@ -410,6 +410,11 @@ namespace nsK2EngineLow {
 	bool TkmFile::Load(const char* filePath, bool isOptimize, bool isLoadTexture, bool isOutputErrorCodeTTY)
 	{
 		FILE* fp = fopen(filePath, "rb");
+		// Retry for up to ~3 sec: the disk (USB SSD) sometimes disappears for a moment.
+		for (int retryNo = 0; fp == nullptr && retryNo < 30; retryNo++) {
+			Sleep(100);
+			fp = fopen(filePath, "rb");
+		}
 		if (fp == nullptr) {
 			char errorMessage[256];
 			sprintf(errorMessage, "tkmファイルのオープンに失敗しました。filePath = %s\n", filePath);

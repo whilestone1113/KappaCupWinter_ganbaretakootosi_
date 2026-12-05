@@ -9,10 +9,11 @@
 namespace
 {
     // ---- 背景の 3D ----
-    //  谷の中(崖の前の空中)から、崖と屋台を見上げる。凧は手前の谷から上がっていく
-    //  ※崖のふちは x = -250、屋台は崖の上(+X 側)。谷の雲は y = -1500〜-1200
-    const Vector3 CAMERA_POS(-3400.0f, -150.0f, -200.0f);
-    const Vector3 CAMERA_TARGET(0.0f, 650.0f, 100.0f);
+    //  崖の上(ふちの少し後ろ)から、雲海と向こうの山を見わたす。凧は雲海の中から上がってくる
+    //  ※崖のふちは x = -250、屋台は崖の上(+X 側)。谷の雲は y = -1500〜-1200、谷の向こうの崖は x = -10000 あたり
+    //  (前の、谷の中から崖を見上げるカメラ: POS(-3400,-150,-200) / TARGET(0,650,100))
+    const Vector3 CAMERA_POS(450.0f, 520.0f, -250.0f);
+    const Vector3 CAMERA_TARGET(-4000.0f, -400.0f, 150.0f);
     const float   CAMERA_SWAY_Z = 250.0f;     // カメラを左右にゆっくりゆらす大きさ
     const float   CAMERA_SWAY_Y = 60.0f;      // 上下
     const float   CAMERA_SWAY_SPEED = 0.1f;   // ゆれの速さ(1秒に何回)
@@ -26,9 +27,9 @@ namespace
     };
     const float KITE_SCALES[] = { 1.0f, 0.8f, 1.8f, 1.2f };   // ゲームと同じ大きさ
     const int   KITE_MODEL_NUM = 4;
-    const float KITE_MIN_X = -2600.0f;       // 凧を出す範囲(カメラからの奥行き 800〜2400)
-    const float KITE_MAX_X = -1000.0f;
-    const float KITE_SIDE_RATE = 0.65f;      // 横(z)の範囲。奥ほど広く(奥行き × この割合)
+    const float KITE_MIN_X = -4200.0f;       // 凧を出す範囲(崖のふちより向こう。カメラからの奥行き 1700〜4600)
+    const float KITE_MAX_X = -1200.0f;
+    const float KITE_SIDE_RATE = 0.6f;       // 横(z)の範囲。奥ほど広く(奥行き × この割合)
     const float KITE_START_Y = -2000.0f;     // 谷の下(雲の下)から出てくる
     const float KITE_END_Y = 2200.0f;        // ここまで上がったら、また下から
     const float KITE_MIN_SPEED = 150.0f;     // 上がる速さ(cm/秒)
@@ -104,6 +105,17 @@ namespace
     const float ONE_SHOT_HIT_HALF_W = 380.0f;    // マウスを乗せた時の範囲
     const float ONE_SHOT_HIT_HALF_H = 25.0f;
     const Vector4 GOLD_INK_COLOR(0.72f, 0.50f, 0.05f, 1.0f);   // 「神業」「神の羽子板」の金色
+
+    // ---- はじめる前の確認 ----
+    const float CONFIRM_Y = -20.0f;              // わくの真ん中の高さ
+    const float CONFIRM_W = 1250.0f;             // わくの大きさ
+    const float CONFIRM_H = 430.0f;
+    const float CONFIRM_CHOICE_X = 210.0f;       // 「はい」「いいえ」の真ん中(±)
+    const float CONFIRM_CHOICE_Y = -60.0f;
+    const float CONFIRM_HIT_HALF_W = 150.0f;     // マウスを乗せた時の範囲
+    const float CONFIRM_HIT_HALF_H = 50.0f;
+    const Vector4 CONFIRM_VEIL_COLOR(0.0f, 0.0f, 0.0f, 0.45f);
+    const Vector4 CONFIRM_BACK_COLOR(0.97f, 0.94f, 0.86f, 0.94f);
 
     // ---- やめるボタン(右下) ----
     //  マウスを乗せてクリック、またはコントローラーの SELECT(BACK) ボタンでゲームを終わる
@@ -248,6 +260,18 @@ bool Title::Start()
         font->SetShadowParam(true, TEXT_EDGE_SIZE, TEXT_EDGE_COLOR);
     }
 
+    // はじめる前の確認(出すまでは描かない)
+    m_confirmVeil.Init(WHITE_TEXTURE, 1920.0f, 1080.0f);
+    m_confirmVeil.SetMulColor(CONFIRM_VEIL_COLOR);
+    m_confirmVeil.Update();
+    m_confirmBack.Init(WHITE_TEXTURE, CONFIRM_W, CONFIRM_H);
+    m_confirmBack.SetPosition(Vector3(0.0f, CONFIRM_Y, 0.0f));
+    m_confirmBack.SetMulColor(CONFIRM_BACK_COLOR);
+    m_confirmBack.Update();
+    SetCenter(m_confirmGuideFont,
+        L"えらぶ：A D / 十字キー　　決定：クリック・Enter / Aボタン　　もどる：Esc / Bボタン",
+        0.0f, CONFIRM_Y - CONFIRM_H * 0.5f + 40.0f, 0.6f, GUIDE_COLOR);
+
     return true;
 }
 
@@ -379,6 +403,13 @@ void Title::Update()
         return;
     }
 
+    // はじめる前の確認を出している間は、そちらだけ動かす
+    if (m_isConfirm)
+    {
+        UpdateConfirm();
+        return;
+    }
+
     // 設定画面を開く
     if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonStart))
     {
@@ -406,12 +437,117 @@ void Title::Update()
 
     if (g_pad[0]->IsTrigger(enButtonA) || GameInput::IsDecideTrigger())
     {
-        // ロード画面を出してから、インゲームへ(Gameはロード画面が作る)
-        // 優先度を高くして、インゲームの文字より上に描く
-        NewGO<Loading>(10, "loading");
-        DeleteScene();   // 背景のマップと空も片づける(ゲームが自分のを作る)
-        DeleteGO(this);
+        // すぐには始めず、「この難易度で はじめますか？」と確認する
+        OpenConfirm();
     }
+}
+
+void Title::OpenConfirm()
+{
+    m_isConfirm = true;
+    m_confirmCursor = 0;   // 最初は「はい」
+    // 今おしているキーで、すぐカーソルが動かないように(はなすまで反応させない)
+    m_prevLeft = true;
+    m_prevRight = true;
+
+    // 「「難しい」で はじめますか？」(「神業」は金色)
+    const int difficulty = (int)GameSettings::GetDifficulty();
+    wchar_t text[64];
+    swprintf_s(text, L"%lsで はじめますか？", DIFFICULTY_SELECTED_TEXTS[difficulty]);
+    SetCenter(m_confirmFont, text, 0.0f, CONFIRM_Y + 125.0f, 1.3f,
+        GameSettings::IsGod() ? GOLD_INK_COLOR : INK_COLOR);
+
+    // 説明(難易度の説明と同じ。神の羽子板を使う時は、それも書く)
+    wchar_t info[128];
+    switch (difficulty)
+    {
+    case GameSettings::enDifficultyHard:
+        swprintf_s(info, L"凧の動きが2倍!　合格 %d点", GameSettings::CLEAR_SCORE_HARD);
+        break;
+    case GameSettings::enDifficultyGod:
+        swprintf_s(info, L"凧の動きが4倍!　タンクはHP5、凧も多い　合格 %d点", GameSettings::CLEAR_SCORE_GOD);
+        break;
+    default:
+        swprintf_s(info, L"合格 %d点", GameSettings::CLEAR_SCORE_EASY);
+        break;
+    }
+    if (GameSettings::IsOneShotOn())
+    {
+        wcscat_s(info, L"　(神の羽子板を使う)");
+    }
+    SetCenter(m_confirmInfoFont, info, 0.0f, CONFIRM_Y + 50.0f, 0.8f, GUIDE_COLOR);
+
+    ApplyConfirmLook();
+}
+
+void Title::UpdateConfirm()
+{
+    // もどる(Esc / Bボタン)
+    if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonB))
+    {
+        m_isConfirm = false;
+        return;
+    }
+
+    int cursor = m_confirmCursor;
+
+    // ← → / A D / スティック / 十字キー(押した瞬間)
+    float stickX = g_pad[0]->GetLStickXF();
+    bool left = GameInput::IsMenuLeftPress() || stickX < -STICK_THRESHOLD;
+    bool right = GameInput::IsMenuRightPress() || stickX > STICK_THRESHOLD;
+    if ((left && m_prevLeft == false) || g_pad[0]->IsTrigger(enButtonLeft)) { cursor = 0; }
+    if ((right && m_prevRight == false) || g_pad[0]->IsTrigger(enButtonRight)) { cursor = 1; }
+    m_prevLeft = left;
+    m_prevRight = right;
+
+    // マウスを乗せたら、そっちをえらぶ
+    bool isHover = false;
+    Vector2 mouse;
+    if (GameInput::GetMouseUIPosition(mouse) && fabsf(mouse.y - CONFIRM_CHOICE_Y) < CONFIRM_HIT_HALF_H)
+    {
+        if (fabsf(mouse.x + CONFIRM_CHOICE_X) < CONFIRM_HIT_HALF_W) { cursor = 0; isHover = true; }
+        if (fabsf(mouse.x - CONFIRM_CHOICE_X) < CONFIRM_HIT_HALF_W) { cursor = 1; isHover = true; }
+    }
+
+    if (cursor != m_confirmCursor)
+    {
+        m_confirmCursor = cursor;
+        ApplyConfirmLook();
+    }
+
+    // 決定(Enter / Space / Aボタン、またはえらんでいる方をクリック)
+    const bool decide = GameInput::IsMenuDecideTrigger() || g_pad[0]->IsTrigger(enButtonA)
+        || (isHover && GameInput::IsClickTrigger());
+    if (decide == false)
+    {
+        return;
+    }
+    if (m_confirmCursor == 0)
+    {
+        StartGame();
+    }
+    else
+    {
+        m_isConfirm = false;
+    }
+}
+
+void Title::ApplyConfirmLook()
+{
+    const bool isYes = (m_confirmCursor == 0);
+    SetCenter(m_confirmYesFont, isYes ? L"「はい」" : L"はい", -CONFIRM_CHOICE_X, CONFIRM_CHOICE_Y,
+        isYes ? 1.4f : 1.1f, isYes ? SHU_COLOR : UNSELECTED_COLOR);
+    SetCenter(m_confirmNoFont, isYes ? L"いいえ" : L"「いいえ」", CONFIRM_CHOICE_X, CONFIRM_CHOICE_Y,
+        isYes ? 1.1f : 1.4f, isYes ? UNSELECTED_COLOR : SHU_COLOR);
+}
+
+void Title::StartGame()
+{
+    // ロード画面を出してから、インゲームへ(Gameはロード画面が作る)
+    // 優先度を高くして、インゲームの文字より上に描く
+    NewGO<Loading>(10, "loading");
+    DeleteScene();   // 背景のマップと空も片づける(ゲームが自分のを作る)
+    DeleteGO(this);
 }
 
 void Title::UpdateDifficultySelect()
@@ -608,4 +744,16 @@ void Title::Render(RenderContext& rc)
     m_guideFont.Draw(rc);
     m_settingsGuideFont.Draw(rc);
     m_quitFont.Draw(rc);
+
+    // はじめる前の確認(一番上に描く)
+    if (m_isConfirm)
+    {
+        m_confirmVeil.Draw(rc);
+        m_confirmBack.Draw(rc);
+        m_confirmFont.Draw(rc);
+        m_confirmInfoFont.Draw(rc);
+        m_confirmYesFont.Draw(rc);
+        m_confirmNoFont.Draw(rc);
+        m_confirmGuideFont.Draw(rc);
+    }
 }
