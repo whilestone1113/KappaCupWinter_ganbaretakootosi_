@@ -253,7 +253,7 @@ void PowerUpEffect::UpdateRapidHud(float rapidTimer, float rapidTime)
     m_gaugeFill.Update();
 
     wchar_t text[64];
-    swprintf_s(text, L"RAPID FIRE  %.1f", rapidTimer);
+    swprintf_s(text, L"%.1f", rapidTimer);   // 残りの秒数だけ出す(前は「RAPID FIRE  1.4」)
     m_gaugeFont.SetText(text);
     m_gaugeFont.SetColor(FontColor(GOLD_R, GOLD_G, GOLD_B, 1.0f));
     PlaceCenter(m_gaugeFont, HALF_WIDTH_CHAR * (float)wcslen(text), 0.0f, GAUGE_FONT_Y, GAUGE_FONT_SCALE);

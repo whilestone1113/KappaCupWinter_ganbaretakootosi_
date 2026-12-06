@@ -163,20 +163,22 @@ void Game::Update()
 		 return;
 	 }
 
+	 bool isLoading = (FindGO<Loading>("loading") != nullptr);
+
+	 // Esc(コントローラーはSTART)で設定画面を開く
+	 //  ロード中(カウントダウン中)は開かない。ただし試し打ち中は開ける
+	 //  (試し打ちの間も Loading は残っている = カウントダウン待ちのため)
+	 const bool canOpenSettings = (isLoading == false || GameSettings::IsPractice()) && m_isTimeUp == false;
+	 if (canOpenSettings && (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonStart)))
+	 {
+		 SettingsMenu::Open();
+		 return;
+	 }
+
 	 // 試し打ち中は、凧の補充だけする(時間は減らさない。難易度もボスもそのまま)
 	 if (GameSettings::IsPractice())
 	 {
 		 UpdateSpawn();
-		 return;
-	 }
-
-	 bool isLoading = (FindGO<Loading>("loading") != nullptr);
-
-	 // Esc(コントローラーはSTART)で設定画面を開く(ロード中は開かない)
-	 if (isLoading == false && m_isTimeUp == false
-		 && (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonStart)))
-	 {
-		 SettingsMenu::Open();
 		 return;
 	 }
 
@@ -593,6 +595,10 @@ void Game::DeleteInGameObjects()
 
 	Shopkeeper* shopkeeper = FindGO<Shopkeeper>("shopkeeper");
 	if (shopkeeper != nullptr) { DeleteGO(shopkeeper); }
+
+	// ロード画面(試し打ち中に設定画面から「タイトルへ戻る」をえらんだ時は、まだ残っている)
+	Loading* loading = FindGO<Loading>("loading");
+	if (loading != nullptr) { DeleteGO(loading); }
 
 	// 敵は、リストをコピーして消す(消す時にリストが変わるため)
 	std::vector<Enemy*> enemies = Enemy::GetList();

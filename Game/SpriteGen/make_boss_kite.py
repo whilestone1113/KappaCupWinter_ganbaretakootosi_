@@ -139,10 +139,12 @@ def fix_uv(verts, nvert):
     mid_x = (gx.min() + gx.max()) / 2
     for i in range(nvert):
         v = (y1 - gy[i]) / (y1 - y0)                     # 上はし = 0
+        # ※エンジン(DirectX)は左手系なので、+X から見ると右が +Z。
+        #   (前は右手系のつもりで逆にしていて、ゲームの中で「龍」が左右反対に見えていた)
         if gx[i] > mid_x:
-            u = (z1 - gz[i]) / (z1 - z0)                 # +X から見ると、右が -Z
+            u = (gz[i] - z0) / (z1 - z0)                 # +X から見ると、右が +Z
         else:
-            u = (gz[i] - z0) / (z1 - z0)                 # -X から見ると、右が +Z
+            u = (z1 - gz[i]) / (z1 - z0)                 # -X から見ると、右が -Z
         f[i, 6], f[i, 7] = u, v
     # 横のうすい面(x がまざっている所)は、上の計算でも、ふちの赤い所になるので、そのままでよい
     raw = bytearray(verts)
