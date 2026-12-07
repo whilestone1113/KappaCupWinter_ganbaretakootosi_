@@ -14,9 +14,11 @@ namespace
     bool  s_isWaitingStart = false;
     bool  s_isFreeWalk = false;
     bool  s_isPractice = false;
-    bool  s_isGodUnlocked = false;      // 「神業」がえらべるか(保存する)
-    bool  s_isOneShotUnlocked = false;  // 「神の羽子板」が使えるか(保存する)
-    bool  s_isOneShotOn = true;         // 「神の羽子板」を使うか(保存する)
+    // ごほうびの解放は、ゲームを起動している間だけ(settings.ini に保存しない)
+    //  オープンキャンパスなどで、次に遊ぶ人はまた最初から挑戦できるように
+    bool  s_isGodUnlocked = false;      // 「神業」がえらべるか
+    bool  s_isOneShotUnlocked = false;  // 「神の羽子板」が使えるか
+    bool  s_isOneShotOn = true;         // 「神の羽子板」を使うか
     GameSettings::EnDifficulty s_difficulty = GameSettings::enDifficultyEasy;
 
     float Clamp(float v, float minV, float maxV)
@@ -53,9 +55,7 @@ namespace GameSettings
                 else if (strcmp(key, "seVolume") == 0) { s_seVolume = value; }
                 else if (strcmp(key, "mouseSensitivity") == 0) { s_mouseSensitivity = value; }
                 else if (strcmp(key, "padSensitivity") == 0) { s_padSensitivity = value; }
-                else if (strcmp(key, "godUnlocked") == 0) { s_isGodUnlocked = (value > 0.5f); }
-                else if (strcmp(key, "oneShotUnlocked") == 0) { s_isOneShotUnlocked = (value > 0.5f); }
-                else if (strcmp(key, "oneShotOn") == 0) { s_isOneShotOn = (value > 0.5f); }
+                // (前の版で保存していた godUnlocked・oneShotUnlocked・oneShotOn は読まない)
             }
             fclose(fp);
         }
@@ -80,9 +80,6 @@ namespace GameSettings
         fprintf(fp, "seVolume=%.2f\n", s_seVolume);
         fprintf(fp, "mouseSensitivity=%.2f\n", s_mouseSensitivity);
         fprintf(fp, "padSensitivity=%.2f\n", s_padSensitivity);
-        fprintf(fp, "godUnlocked=%d\n", s_isGodUnlocked ? 1 : 0);
-        fprintf(fp, "oneShotUnlocked=%d\n", s_isOneShotUnlocked ? 1 : 0);
-        fprintf(fp, "oneShotOn=%d\n", s_isOneShotOn ? 1 : 0);
         fclose(fp);
     }
 
@@ -148,9 +145,9 @@ namespace GameSettings
     }
 
     bool IsGodUnlocked() { return s_isGodUnlocked; }
-    void UnlockGod() { s_isGodUnlocked = true; Save(); }
+    void UnlockGod() { s_isGodUnlocked = true; }
     bool IsOneShotUnlocked() { return s_isOneShotUnlocked; }
-    void UnlockOneShot() { s_isOneShotUnlocked = true; s_isOneShotOn = true; Save(); }
+    void UnlockOneShot() { s_isOneShotUnlocked = true; s_isOneShotOn = true; }
     bool IsOneShotOn() { return s_isOneShotUnlocked && s_isOneShotOn; }
-    void SetOneShotOn(bool on) { s_isOneShotOn = on; Save(); }
+    void SetOneShotOn(bool on) { s_isOneShotOn = on; }
 }

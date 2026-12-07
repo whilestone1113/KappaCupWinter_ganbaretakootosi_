@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <vector>
+#include <random>
 #include "Ball.h"
 #include "gameObject/IGameObject.h"
 #include "Enemy.h"
@@ -34,30 +35,72 @@ public:
 	void GivePaddle();
 	bool HasPaddle() const { return m_hasPaddle; }
 
-	// 試し打ちが終わった時に呼ぶ。飛んでいる弾・連射・得点の表示を、本番の前の状態に戻す
+	// 試し打ちが終わった時に呼ぶ。飛んでいる弾・能力・得点の表示を、本番の前の状態に戻す
 	void ResetAfterPractice();
 
 	// ADS(右クリックで覗き込み)
 	bool IsAds() const { return m_isAds; }               // 今ADSボタンを押しているか(弾の飛び方に使う)
 	float GetAdsRate() const { return m_adsRate; }       // 0.0(通常)〜1.0(ADS) なめらかに変わる
 
-	// 能力付与(連射)の残り時間(秒)。0なら連射していない。演出(PowerUpEffect)が使う
-	float GetRapidFireTimer() const { return m_rapidFireTimer; }
-	static constexpr float RAPID_FIRE_TIME = 5.0f;      // 連射が続く時間(秒)
+	// ---- 能力付与(金の凧を倒すと、どれか1つをしばらく使える) ----
+	//  能力は重ねて使える(連射中に散弾をもらうと、散弾を連射できる)。それぞれ別に時間が減る
+	enum AbilityType
+	{
+		enAbility_None,      // 能力なし(ふつうの羽根)
+		enAbility_Rapid,     // 連射: 撃つ間隔がとても短くなる
+		enAbility_Shotgun,   // 散弾: 1回で羽根が5つ、広がって飛ぶ
+		enAbility_Hitscan,   // 即着弾: 撃った瞬間に、ねらった所へまっすぐ当たる(落ちない)
+		enAbility_Num
+	};
+	// その能力を今使えるか(「神の羽子板」の時は、いつでも全部使える)
+	bool HasAbility(AbilityType type) const;
+	// 残り時間(秒。0なら金の凧でもらった能力はない。「神の羽子板」の時はいつも0)
+	float GetAbilityTimer(AbilityType type) const { return m_abilityTimers[type]; }
+	// どれか1つでも使えるか(「神の羽子板」の時は true)
+	bool HasAnyAbility() const;
+	// 一番最後にもらった能力(PowerUpEffect が「〇〇パワーアップ！」に使う)
+	AbilityType GetLastGrantedAbility() const { return m_lastAbility; }
+	// 使える能力の中で、一番最後にもらったもの(ふちの光などの色に使う)。なければ enAbility_None
+	AbilityType GetLatestActiveAbility() const;
+	// 能力をもらった回数(PowerUpEffect が、増えたら「〇〇パワーアップ！」を出す)
+	int GetAbilityGrantCount() const { return m_abilityGrantCount; }
+
+	// 能力ごとの設定(名前・続く時間・色)。演出(PowerUpEffect)や予測線も使う
+	static const wchar_t* GetAbilityName(AbilityType type);   // 「連射」「散弾」「即着弾」
+	static float GetAbilityTime(AbilityType type);
+	static Vector3 GetAbilityColor(AbilityType type);
+
+	// 散弾の羽根の数と、i番目の羽根の向き(0 = まん中。予測線が広がりの印を出すのにも使う)
+	static constexpr int SHOTGUN_PELLET_NUM = 5;
+	Vector3 GetPelletDirection(int index) const;
+
+	// 即着弾で、direction の向きに撃ったらどこに当たるか(予測線も同じ計算を使う)
+	//  start = 線の始まり、end = 当たる所(何にも当たらなければ届く一番遠い所)
+	//  hitEnemy = 凧に当たるか、target = 当たる凧(いらなければ nullptr)。何かに当たれば true
+	bool FindHitscanTarget(const Vector3& direction, Vector3& start, Vector3& end, bool& hitEnemy, Enemy** target) const;
 
 private:
-	// ADSと能力付与(連射)の更新
+	// ADSの更新
 	void UpdateAds();
 public:
 	// カメラを動かした後に呼ぶ(GameCamera::Update の最後)。射撃と球の更新
 	//  予測線(TrajectoryLine)と同じ、このフレームのカメラの向きで撃つため
 	void UpdateAfterCamera();
 private:
-	void UpdateRapidFire();
+	// 能力付与(金の凧を倒したら能力をもらう・残り時間を減らす)
+	void UpdateAbility();
+	// 羽根を1つ飛ばす(使っていない羽根がなければ false)
+	bool FireBall(const Vector3& direction);
+	// 即着弾: direction の向きに、その場で当たりを調べて、光の線を出す(index = 光の線の番号)
+	void FireHitscan(const Vector3& direction, int index);
+	// 即着弾の光の線(撃ってから少しの間、羽子板から当たった所までを光らせる)
+	void UpdateHitscanBeam();
 
 	// 球の置き場(ロード中に全部作っておき、使い回す = ラグ対策)
-	//  連射中(0.1秒ごと)でも、弾が消えるまで2秒なので20発あれば足りる
-	static constexpr int BALL_POOL_SIZE = 24;
+	//  弾が消えるまで2秒。連射(0.1秒ごと)なら20発、散弾(0.45秒ごとに5つ)なら25発で足りる
+	//  連射と散弾を重ねると 0.1秒ごとに5つ出るので足りなくなるが、その時は一番古い弾を使い回す
+	//  (弾を増やしすぎると、読み込みとタイトルへ戻る時が重くなって、画面が固まる)
+	static constexpr int BALL_POOL_SIZE = 40;
 	Ball m_balls[BALL_POOL_SIZE];
 
 	float m_shotCooldown = 0.0f;        // 次に撃てるまでの残り時間(秒)
@@ -76,10 +119,27 @@ private:
 	void InitCooldownRing();
 	void UpdateCooldownRing();
 
-	// 能力付与タイプ(金の凧)を倒した後の連射
-	static constexpr float RAPID_FIRE_INTERVAL = 0.1f;  // 連射中の弾を撃つ間隔(秒)
-	float m_rapidFireTimer = 0.0f;                      // 連射の残り時間
-	// (残り時間の表示とパワーアップの演出は PowerUpEffect が行う)
+	// 能力付与タイプ(金の凧)を倒した後の能力
+	//  (残り時間の表示とパワーアップの演出は PowerUpEffect が行う)
+	float m_abilityTimers[enAbility_Num] = {}; // 能力ごとの残り時間(0なら使えない)
+	int   m_abilityOrder[enAbility_Num] = {};  // 能力ごとの、もらった順番(大きいほど新しい)
+	AbilityType m_lastAbility = enAbility_None;// 最後にもらった能力
+	int   m_abilityGrantCount = 0;             // 能力をもらった回数
+	std::mt19937 m_rand{ std::random_device{}() };
+
+	// 即着弾の光の線(散弾と重なると、1回に5本出る)
+	struct Beam
+	{
+		SpriteRender glow;                     // 太くてうすい光(ぼかしの代わり)
+		SpriteRender core;                     // 細くて明るい芯
+		SpriteRender hit;                      // 当たった所の光
+		Vector3 end;                           // 当たった所(ワールド座標)
+		bool  isHitEnemy = false;              // 凧に当たったか
+		bool  isVisible = false;               // 画面に出すか(カメラの後ろなら出さない)
+	};
+	Beam  m_beams[SHOTGUN_PELLET_NUM];
+	int   m_beamNum = 0;                       // 今出している光の線の数
+	float m_beamTimer = 0.0f;                  // 残り時間(0なら出さない)
 
 	// パワーアップした瞬間に、視界をグッと広げる演出
 	static constexpr float POWER_UP_PUNCH_TIME = 0.45f;   // 元に戻るまでの時間(秒)

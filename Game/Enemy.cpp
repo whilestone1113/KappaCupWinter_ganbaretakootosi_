@@ -18,6 +18,8 @@ namespace
     //  ボスの凧: 赤と白 + 筆文字の「龍」(形はタンクの凧と同じ)
     //    ※モデルと絵は SpriteGen/make_boss_kite.py で作る(boss.tkm / boss.DDS)
     const char* BOSS_MODEL_PATH = "Assets/tako_model/boss.tkm";
+    //  「神業」のボスの凧: 金色 + 筆文字の「神」(形は同じ。これも make_boss_kite.py で作る)
+    const char* GOD_BOSS_MODEL_PATH = "Assets/tako_model/boss_god.tkm";
     const float BOSS_SCALE = 4.0f;       // 大きさ
     const int   BOSS_HP = 40;            // HP(弾40発で倒せる)
     const float BOSS_RISE_SPEED = 250.0f;// 上がってくる速さ
@@ -30,7 +32,7 @@ namespace
 
     // ---- 「神業」の時だけ、さらに難しくする(凧の動きの4倍は GameSettings::GOD_KITE_SPEED_RATE) ----
     const int   GOD_TANK_HP = 5;             // タンクのHP(ふだんは3)
-    const int   GOD_BOSS_HP = 80;            // ボスのHP(ふだんは40)
+    const int   GOD_BOSS_HP = 100;           // ボスのHP(ふだんは40)
     const float GOD_SPEED_TYPE_RATE = 1.6f;  // スピードタイプは、さらにこの倍だけ速く動く
     const float GOD_RISE_RATE = 1.2f;        // 上がってくる速さを、さらにこの倍に
     const float GOD_HOVER_TIME_RATE = 0.6f;  // 浮かぶ時間(すぐ逃げる)
@@ -40,7 +42,7 @@ namespace
     const int POINT_NORMAL = 100;
     const int POINT_SPEED = 150;
     const int POINT_TANK = 200;
-    const int POINT_SPECIAL = 100;   // 能力付与(倒すと連射がもらえるので、ポイントは少なめ)
+    const int POINT_SPECIAL = 100;   // 能力付与(倒すと連射・散弾・即着弾のどれかがもらえるので、ポイントは少なめ)
 }
 
 int Enemy::GetPoint(EnemyType type)
@@ -146,13 +148,15 @@ void Enemy::SetEnemyType(EnemyType type)
 bool Enemy::Start()
 {
     // 重いモデルの読み込みは、ここで1回だけ(ロード中に行われる)
+    //  レイトレーシングは使っていないので、レイトレの世界には登録しない(読み込みと片付けを軽くする)
+    m_modelRender.SetRaytracingWorld(false);
     switch (m_type)
     {
     case enNormal:  m_modelRender.Init("Assets/tako_model/norml.tkm"); break;
     case enSpeed:   m_modelRender.Init("Assets/tako_model/speed.tkm"); break;
     case enTank:    m_modelRender.Init("Assets/tako_model/tank.tkm");  break;
     case enSpecial: m_modelRender.Init("Assets/tako_model/gold.tkm");  break;
-    case enBoss:    m_modelRender.Init(BOSS_MODEL_PATH);               break;
+    case enBoss:    m_modelRender.Init(GameSettings::IsGod() ? GOD_BOSS_MODEL_PATH : BOSS_MODEL_PATH); break;
     }
     m_modelRender.SetScale(Vector3(m_scale, m_scale, m_scale));
     m_modelRender.SetPosition(m_position);
@@ -454,7 +458,7 @@ bool Enemy::IsHit(const Vector3& point, float radius) const
     return (dx * dx + dy * dy + dz * dz) <= radius * radius;
 }
 
-bool Enemy::IsCrossLine(const Vector3& start, const Vector3& end) const
+float Enemy::GetCrossLineRate(const Vector3& start, const Vector3& end) const
 {
     // まず、線が凧のまわりの大きな球から遠ければ、通らない(軽い計算で先にふるい落とす)
     {
@@ -467,7 +471,7 @@ bool Enemy::IsCrossLine(const Vector3& start, const Vector3& end) const
         Vector3 diff = m_position - nearest;
         if (diff.LengthSq() > m_boundRadius * m_boundRadius)
         {
-            return false;
+            return -1.0f;
         }
     }
 
@@ -505,7 +509,7 @@ bool Enemy::IsCrossLine(const Vector3& start, const Vector3& end) const
             // この軸の向きには動かない。箱の外なら通らない
             if (fabsf(s) > half[i])
             {
-                return false;
+                return -1.0f;
             }
             continue;
         }
@@ -519,10 +523,11 @@ bool Enemy::IsCrossLine(const Vector3& start, const Vector3& end) const
         tMax = fminf(tMax, t2);
         if (tMin > tMax)
         {
-            return false;
+            return -1.0f;
         }
     }
-    return true;
+    // 箱に入る所(線の始まりが箱の中なら 0.0)
+    return tMin;
 }
 
 // 撃破数を取得

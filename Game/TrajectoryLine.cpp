@@ -21,6 +21,11 @@ namespace
     const Vector4 COLOR_NORMAL(1.0f, 1.0f, 1.0f, 0.75f);   // ふつう: 白
     const Vector4 COLOR_HIT_ENEMY(1.0f, 0.25f, 0.2f, 0.9f); // 凧に当たる: 赤
     const Vector4 COLOR_BEHIND(0.45f, 0.45f, 0.45f, 0.55f);  // 凧の後ろに隠れている所: 灰色
+    const Vector4 COLOR_HITSCAN(0.55f, 0.95f, 1.0f, 0.8f);   // 即着弾の能力の時: 水色(まっすぐな線)
+    const float   HITSCAN_MARK_SCALE = 1.2f;                 // 即着弾の時の、当たる所の印の大きさ
+    const Vector4 COLOR_SPREAD(1.0f, 0.55f, 0.3f, 0.85f);    // 散弾の広がりの印: だいだい色
+    const float   SPREAD_MARK_SIZE = 12.0f;                  // 散弾の広がりの印の大きさ(ピクセル)
+    const float   SPREAD_MARK_DISTANCE = 1000.0f;            // 印を置く遠さ(向きだけ分かればいい)
 
     // カメラから見て、pos が凧の後ろに隠れているか
     //  (カメラから pos までの線が、どれかの凧を通っていたら隠れている)
@@ -63,27 +68,26 @@ namespace
             return btCollisionWorld::ClosestRayResultCallback::needsCollision(proxy);
         }
     };
+}
 
-    // start → end の間に地面や壁があるか調べる
-    bool RayTestStage(const Vector3& start, const Vector3& end, Vector3& hitPos)
+bool TrajectoryLine::RayTestStage(const Vector3& start, const Vector3& end, Vector3& hitPos)
+{
+    btVector3 from(start.x, start.y, start.z);
+    btVector3 to(end.x, end.y, end.z);
+
+    TrajectoryRayCallback callback(from, to);
+    PhysicsWorld::GetInstance()->GetDynamicWorld()->rayTest(from, to, callback);
+
+    if (callback.hasHit() == false)
     {
-        btVector3 from(start.x, start.y, start.z);
-        btVector3 to(end.x, end.y, end.z);
-
-        TrajectoryRayCallback callback(from, to);
-        PhysicsWorld::GetInstance()->GetDynamicWorld()->rayTest(from, to, callback);
-
-        if (callback.hasHit() == false)
-        {
-            return false;
-        }
-        hitPos.Set(
-            callback.m_hitPointWorld.x(),
-            callback.m_hitPointWorld.y(),
-            callback.m_hitPointWorld.z()
-        );
-        return true;
+        return false;
     }
+    hitPos.Set(
+        callback.m_hitPointWorld.x(),
+        callback.m_hitPointWorld.y(),
+        callback.m_hitPointWorld.z()
+    );
+    return true;
 }
 
 TrajectoryLine::TrajectoryLine()
@@ -95,6 +99,11 @@ TrajectoryLine::TrajectoryLine()
     }
     m_endMark.Init(DOT_TEXTURE, END_MARK_SIZE, END_MARK_SIZE);
     m_endMark.SetPivot(Vector2(0.5f, 0.5f));
+    for (auto& mark : m_spreadMarks)
+    {
+        mark.Init(DOT_TEXTURE, SPREAD_MARK_SIZE, SPREAD_MARK_SIZE);
+        mark.SetPivot(Vector2(0.5f, 0.5f));
+    }
 }
 
 TrajectoryLine::~TrajectoryLine()
@@ -112,6 +121,18 @@ void TrajectoryLine::Update()
     m_dotCount = 0;
     m_showEndMark = false;
 
+    Player* player = FindGO<Player>("player");
+
+    // 散弾の広がりの印
+    UpdateSpreadMarks(player);
+
+    // 即着弾の能力の時は、弾が落ちずにまっすぐ届くので、まっすぐな線にする
+    if (player != nullptr && player->HasAbility(Player::enAbility_Hitscan))
+    {
+        UpdateHitscanLine(player);
+        return;
+    }
+
     // ---- 弾の発射と同じ条件を作る(Player::Shot と同じ) ----
     Vector3 direction = g_camera3D->GetForward();
     direction.Normalize();
@@ -120,7 +141,6 @@ void TrajectoryLine::Update()
     position += direction * Ball::SPAWN_DISTANCE;
 
     // ADS中は弾の速さと重力が変わる(Ball::Fire と同じ)
-    Player* player = FindGO<Player>("player");
     bool ads = (player != nullptr) && player->IsAds();
     const float gravity = Ball::GetGravity(ads);
 
@@ -251,6 +271,46 @@ void TrajectoryLine::Update()
     }
 }
 
+void TrajectoryLine::UpdateHitscanLine(Player* player)
+{
+    // Player::FireHitscan と同じ計算で、当たる所を探す
+    //  (まっすぐな線は、カメラから見ると真ん中の1点に重なって見えないので、点は出さず、
+    //   当たる所に大きめの印(照準)だけを出す。凧に当たる時は赤、それ以外は水色)
+    Vector3 start, end;
+    bool hitEnemy = false;
+    player->FindHitscanTarget(player->GetPelletDirection(0), start, end, hitEnemy, nullptr);
+
+    if (PlaceSprite(m_endMark, end, 1.0f))
+    {
+        // 遠くても小さくならないように、大きさは決まった値にする
+        m_endMark.SetScale(Vector3(HITSCAN_MARK_SCALE, HITSCAN_MARK_SCALE, 1.0f));
+        m_endMark.SetMulColor(hitEnemy ? COLOR_HIT_ENEMY : COLOR_HITSCAN);
+        m_endMark.Update();
+        m_showEndMark = true;
+    }
+}
+
+void TrajectoryLine::UpdateSpreadMarks(Player* player)
+{
+    // 散弾の時だけ、まわりの羽根(1〜4番目)が飛んでいく向きに小さな印を出す
+    m_showSpreadMarks = false;
+    if (player == nullptr || player->HasAbility(Player::enAbility_Shotgun) == false)
+    {
+        return;
+    }
+    const Vector3 cameraPos = g_camera3D->GetPosition();
+    for (int i = 0; i < SPREAD_MARK_NUM; i++)
+    {
+        Vector3 point = cameraPos + player->GetPelletDirection(i + 1) * SPREAD_MARK_DISTANCE;
+        Vector2 screenPos;
+        g_camera3D->CalcScreenPositionFromWorldPosition(screenPos, point);
+        m_spreadMarks[i].SetPosition(Vector3(screenPos.x, screenPos.y, 0.0f));
+        m_spreadMarks[i].SetMulColor(COLOR_SPREAD);
+        m_spreadMarks[i].Update();
+    }
+    m_showSpreadMarks = true;
+}
+
 bool TrajectoryLine::PlaceSprite(SpriteRender& sprite, const Vector3& worldPos, float baseScale)
 {
     // カメラの後ろにある点は出さない
@@ -283,5 +343,12 @@ void TrajectoryLine::Render(RenderContext& rc)
     if (m_showEndMark)
     {
         m_endMark.Draw(rc);
+    }
+    if (m_showSpreadMarks)
+    {
+        for (auto& mark : m_spreadMarks)
+        {
+            mark.Draw(rc);
+        }
     }
 }

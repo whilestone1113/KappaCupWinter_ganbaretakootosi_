@@ -279,7 +279,7 @@ bool Result::Start()
 
     // ---- ハンコ ----
     //  クリア: 朱色で大きい「合格」 / クリアできなかった: 藍色で小さめの「不合格」
-    m_isClear = (score >= GameSettings::GetClearScore());   // かんたん 1700点 / 難しい 2500点 / 神業 10000点
+    m_isClear = (score >= GameSettings::GetClearScore());   // かんたん 1700点 / 難しい 5000点 / 神業 10000点
     if (m_isClear)
     {
         SetupText(m_stamp, L"合格", STAMP_X, STAMP_Y, 4.3f, Vector4(0.86f, 0.08f, 0.06f, 0.88f), false);
@@ -328,7 +328,7 @@ bool Result::Start()
     }
     m_guide.appearTime = m_guideTime;
 
-    // ---- ごほうびの解放(1回だけ。settings.ini に保存される) ----
+    // ---- ごほうびの解放(ゲームを起動している間だけ。保存はしない) ----
     const wchar_t* unlockText = nullptr;
     const GameSettings::EnDifficulty difficulty = GameSettings::GetDifficulty();
     if (difficulty == GameSettings::enDifficultyHard
@@ -341,7 +341,7 @@ bool Result::Start()
         && m_isClear && GameSettings::IsOneShotUnlocked() == false)
     {
         GameSettings::UnlockOneShot();
-        unlockText = L"「神の羽子板」解放！　ボスも一撃";
+        unlockText = L"「神の羽子板」解放！　ボスも一撃・能力ぜんぶ";
     }
     if (unlockText != nullptr)
     {

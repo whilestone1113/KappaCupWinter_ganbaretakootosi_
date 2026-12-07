@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 ボスの凧(赤と白 + 「龍」の文字)のモデルと絵を作る。
+「神業」のボス(金色 + 「神」の文字)も、いっしょに作る。
 
 使い方(Game フォルダで):
     python SpriteGen/make_boss_kite.py
@@ -10,7 +11,8 @@
       boss.tkm … タンクの凧(tank.tkm)と同じ形。紙の部分の絵を boss.DDS にして、
                  文字が上下さかさま・左右反対にならないように UV を付けなおしたもの
       boss.DDS … 白い紙 + 赤いふち + 筆文字の「龍」
-  ・Enemy.cpp の BOSS_MODEL_PATH が boss.tkm を使う
+      boss_god.tkm / boss_god.DDS … 「神業」のボス。形は同じで、金色のふち + 筆文字の「神」
+  ・Enemy.cpp の BOSS_MODEL_PATH が boss.tkm を、GOD_BOSS_MODEL_PATH が boss_god.tkm を使う
 """
 import argparse
 import os
@@ -26,8 +28,12 @@ KITE_DIR = os.path.join(GAME_DIR, "Assets", "tako_model")
 FONT_PATH = os.path.join(GAME_DIR, "FontGen", "YujiBoku-Regular.ttf")   # 筆文字
 
 SRC_TKM = os.path.join(KITE_DIR, "tank.tkm")
-OUT_TKM = os.path.join(KITE_DIR, "boss.tkm")
-OUT_TEX = "boss.DDS"
+
+# 作るボスの種類: (モデルのファイル, 絵のファイル, 文字, ふちと文字の色)
+BOSS_KINDS = [
+    ("boss.tkm", "boss.DDS", "龍", (200, 26, 32)),            # ふつう: 赤
+    ("boss_god.tkm", "boss_god.DDS", "神", (196, 140, 16)),   # 神業: 金色
+]
 
 TEX_W, TEX_H = 768, 1024      # 凧の紙は 横100.8 × 縦135.1 なので、だいたい同じ縦横の割合
 
@@ -40,7 +46,7 @@ INK = (22, 18, 18)
 # ---------------------------------------------------------------------------
 # 絵
 # ---------------------------------------------------------------------------
-def make_texture():
+def make_texture(text, color):
     rng = np.random.default_rng(3)
     # 白い和紙(少しムラ)
     noise = rng.normal(0, 4, (TEX_H, TEX_W, 1))
@@ -50,18 +56,17 @@ def make_texture():
 
     # 赤いふち(太い帯 + 内がわの細い線)
     b = int(TEX_W * 0.075)
-    d.rectangle([0, 0, TEX_W - 1, TEX_H - 1], outline=RED, width=b)
+    d.rectangle([0, 0, TEX_W - 1, TEX_H - 1], outline=color, width=b)
     g = b + 14
-    d.rectangle([g, g, TEX_W - 1 - g, TEX_H - 1 - g], outline=RED, width=6)
+    d.rectangle([g, g, TEX_W - 1 - g, TEX_H - 1 - g], outline=color, width=6)
 
     # 四すみの赤い三角(和凧っぽく)
     c = int(TEX_W * 0.2)
     for (x0, y0, sx, sy) in ((0, 0, 1, 1), (TEX_W, 0, -1, 1), (0, TEX_H, 1, -1), (TEX_W, TEX_H, -1, -1)):
-        d.polygon([(x0, y0), (x0 + sx * c, y0), (x0, y0 + sy * c)], fill=RED)
+        d.polygon([(x0, y0), (x0 + sx * c, y0), (x0, y0 + sy * c)], fill=color)
 
     # 「龍」(赤い筆文字 + 墨のふち。遠くからでも読めるように太く)
     f = ImageFont.truetype(FONT_PATH, int(TEX_H * 0.62))
-    text = "龍"
     bb = d.textbbox((0, 0), text, font=f, stroke_width=10)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
     x = (TEX_W - tw) / 2 - bb[0]
@@ -72,7 +77,7 @@ def make_texture():
     shadow = shadow.filter(ImageFilter.GaussianBlur(8))
     img = Image.composite(Image.new("RGB", img.size, (205, 195, 180)), img, shadow)
     d = ImageDraw.Draw(img)
-    d.text((x, y), text, font=f, fill=RED, stroke_width=10, stroke_fill=INK)
+    d.text((x, y), text, font=f, fill=color, stroke_width=10, stroke_fill=INK)
     return img
 
 
@@ -82,7 +87,7 @@ def make_texture():
 VERT_SIZE = 56   # pos(3f) normal(3f) uv(2f) weights(4f) indices(4h)
 
 
-def make_tkm():
+def make_tkm(out_tkm, out_tex):
     src = open(SRC_TKM, "rb").read()
     out = bytearray()
     o = 0
@@ -104,7 +109,7 @@ def make_tkm():
                 if k == 0:
                     names.append(name)
                     if name.lower() == b"tn.dds":     # 紙の部分の絵を、ボス用にする
-                        name = OUT_TEX.encode("ascii")
+                        name = out_tex.encode("ascii")
                 if name:
                     out += struct.pack("<I", len(name)) + name + b"\0"
                 else:
@@ -123,7 +128,7 @@ def make_tkm():
             fix_uv(verts, nvert)
         out += verts + tri_bytes
     assert o == len(src), (o, len(src))
-    with open(OUT_TKM, "wb") as f:
+    with open(out_tkm, "wb") as f:
         f.write(out)
 
 
@@ -162,13 +167,16 @@ def main():
     import gen_stage   # ミップマップつきの DDS 書き出しを使う
     gen_stage.OUT = KITE_DIR
 
-    tex = make_texture()
-    gen_stage.save_dds(tex, OUT_TEX)
-    make_tkm()
-    print("作成:", OUT_TKM)
-    print("作成:", os.path.join(KITE_DIR, OUT_TEX))
-    if args.preview:
-        tex.save(args.preview)
+    for tkm_name, tex_name, text, color in BOSS_KINDS:
+        tex = make_texture(text, color)
+        gen_stage.save_dds(tex, tex_name)
+        make_tkm(os.path.join(KITE_DIR, tkm_name), tex_name)
+        print("作成:", os.path.join(KITE_DIR, tkm_name))
+        print("作成:", os.path.join(KITE_DIR, tex_name))
+        if args.preview:
+            # boss_preview.png → boss_preview.png(龍) / boss_preview_god.png(神)
+            root, ext = os.path.splitext(args.preview)
+            tex.save(args.preview if tex_name == "boss.DDS" else root + "_god" + ext)
     return 0
 
 

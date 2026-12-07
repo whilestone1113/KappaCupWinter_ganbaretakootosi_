@@ -38,7 +38,7 @@ bool Game::Start()
 	// 弾の予測線を作る(カメラの後に更新するので優先度2)
 	NewGO<TrajectoryLine>(2, "trajectoryLine");
 
-	// 能力付与(連射)の演出とゲージ
+	// 能力付与(連射・散弾・即着弾)の演出とゲージ
 	NewGO<PowerUpEffect>(2, "powerUpEffect");
 
 	// 屋台の店主(スタート前に話しかける。会話の箱などを上に重ねて描くので優先度3)
@@ -86,32 +86,8 @@ bool Game::Start()
 	m_timerFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
 	m_timerFont.SetShadowParam(true, 3.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
 
-	// 今の難易度(左上。FPS の表示の下)。「神業」は金色。神の羽子板を使っている時は、それも書く
-	{
-		const wchar_t* name = L"かんたん";
-		Vector4 color(1.0f, 1.0f, 1.0f, 1.0f);
-		switch (GameSettings::GetDifficulty())
-		{
-		case GameSettings::enDifficultyHard:
-			name = L"難しい";
-			color = Vector4(1.0f, 0.55f, 0.45f, 1.0f);   // 朱色っぽく
-			break;
-		case GameSettings::enDifficultyGod:
-			name = L"神業";
-			color = Vector4(1.0f, 0.82f, 0.25f, 1.0f);   // 金色
-			break;
-		default:
-			break;
-		}
-		wchar_t text[64];
-		swprintf_s(text, L"難易度　%ls%ls", name, GameSettings::IsOneShotOn() ? L"　(神の羽子板)" : L"");
-		m_difficultyFont.SetFontType(enFontType_Brush);
-		m_difficultyFont.SetText(text);
-		m_difficultyFont.SetPosition(Vector3(-920.0f, 455.0f, 0.0f));   // 文字の左上はし
-		m_difficultyFont.SetScale(0.95f);
-		m_difficultyFont.SetColor(color);
-		m_difficultyFont.SetShadowParam(true, 3.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
-	}
+	// 今の難易度(左上。FPS の表示の下)
+	UpdateDifficultyFont();
 
 	// (操作説明は、左下の「移動」「射撃」アイコンで出す。Player が描く)
 
@@ -152,8 +128,43 @@ bool Game::Start()
 	return true;
 }
 
+void Game::UpdateDifficultyFont()
+{
+	// 今の難易度(左上。FPS の表示の下)。「神業」は金色。神の羽子板を使っている時は、それも書く
+	const wchar_t* name = L"かんたん";
+	Vector4 color(1.0f, 1.0f, 1.0f, 1.0f);
+	switch (GameSettings::GetDifficulty())
+	{
+	case GameSettings::enDifficultyHard:
+		name = L"難しい";
+		color = Vector4(1.0f, 0.55f, 0.45f, 1.0f);   // 朱色っぽく
+		break;
+	case GameSettings::enDifficultyGod:
+		name = L"神業";
+		color = Vector4(1.0f, 0.82f, 0.25f, 1.0f);   // 金色
+		break;
+	default:
+		break;
+	}
+	wchar_t text[64];
+	swprintf_s(text, L"難易度　%ls%ls", name, GameSettings::IsOneShotOn() ? L"　(神の羽子板)" : L"");
+	m_difficultyFont.SetFontType(enFontType_Brush);
+	m_difficultyFont.SetText(text);
+	m_difficultyFont.SetPosition(Vector3(-920.0f, 455.0f, 0.0f));   // 文字の左上はし
+	m_difficultyFont.SetScale(0.95f);
+	m_difficultyFont.SetColor(color);
+	m_difficultyFont.SetShadowParam(true, 3.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
+	m_shownOneShotOn = GameSettings::IsOneShotOn();
+}
+
 void Game::Update()
 {
+	 // 設定画面で神の羽子板を切りかえたら、左上の表示も変える
+	 if (m_shownOneShotOn != GameSettings::IsOneShotOn())
+	 {
+		 UpdateDifficultyFont();
+	 }
+
 	 // 空はカメラについていく
 	 m_skyCube->SetPosition(g_camera3D->GetPosition());
 
@@ -487,6 +498,22 @@ void Game::SpawnEnemy(float startY)
 	{
 		weights[i] = easy[i] + (hard[i] - easy[i]) * m_difficulty;
 	}
+
+	// 能力付与(金の凧)は、飛んでいるのが SPECIAL_MAX_NUM 体までにする(多すぎると能力がもらい放題になる)
+	//  (撃たれて落ちている凧は数えない)
+	int specialNum = 0;
+	for (Enemy* e : Enemy::GetList())
+	{
+		if (e->IsAlive() && e->GetEnemyType() == Enemy::enSpecial)
+		{
+			specialNum++;
+		}
+	}
+	const bool canSpawnSpecial = (specialNum < SPECIAL_MAX_NUM);
+	if (canSpawnSpecial == false)
+	{
+		weights[Enemy::enSpecial] = 0.0f;
+	}
 	std::discrete_distribution<int> typeDist(weights, weights + Enemy::NORMAL_TYPE_NUM);
 	Enemy::EnemyType type = (Enemy::EnemyType)typeDist(m_rand);
 
@@ -522,7 +549,9 @@ void Game::SpawnEnemy(float startY)
 	{
 		for (Enemy* e : Enemy::GetList())
 		{
-			if (e->IsActive() == false && e->IsBoss() == false)   // ボスはここでは出さない
+			// ボスはここでは出さない。金の凧が上限まで出ている時は、金の凧も出さない
+			if (e->IsActive() == false && e->IsBoss() == false
+				&& (canSpawnSpecial || e->GetEnemyType() != Enemy::enSpecial))
 			{
 				enemy = e;
 				break;

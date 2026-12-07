@@ -70,7 +70,7 @@ namespace GameSettings
         enDifficultyNum
     };
     constexpr int   CLEAR_SCORE_EASY = 1700;       // かんたん: この点数以上でクリア
-    constexpr int   CLEAR_SCORE_HARD = 2500;       // 難しい  : この点数以上でクリア
+    constexpr int   CLEAR_SCORE_HARD = 5000;       // 難しい  : この点数以上でクリア
     constexpr int   CLEAR_SCORE_GOD = 10000;       // 神業    : この点数以上でクリア(クリアすると「神の羽子板」が使える)
     constexpr int   GOD_UNLOCK_SCORE = 10000;      // 「難しい」でこの点数以上とると、「神業」がえらべるようになる
     constexpr float HARD_KITE_SPEED_RATE = 2.0f;   // 難しい  : 凧の動きの速さの倍率
@@ -86,10 +86,11 @@ namespace GameSettings
     // 「神業」がえらべるか(「難しい」で GOD_UNLOCK_SCORE 点以上とった)
     bool IsGodUnlocked();
     void UnlockGod();
-    // 「神の羽子板」(ボスも一撃で落とせる羽根)が使えるか(「神業」をクリアした)
+    // 「神業」「神の羽子板」の解放は、ゲームを起動している間だけ(保存しない。起動し直すと、また最初から)
+    // 「神の羽子板」(ボスも一撃で落とせる羽根。連射・散弾・即着弾の能力もずっと使える)が使えるか(「神業」をクリアした)
     bool IsOneShotUnlocked();
     void UnlockOneShot();
-    // 「神の羽子板」を使うか(タイトルで切りかえる)。使えない時は false
+    // 「神の羽子板」を使うか(タイトルと設定画面で切りかえる。すぐに反映)。使えない時は false
     bool IsOneShotOn();
     void SetOneShotOn(bool on);
 }

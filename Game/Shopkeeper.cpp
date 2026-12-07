@@ -36,7 +36,8 @@ namespace
     const wchar_t* LINES[] = {
         L"へい、いらっしゃい！\nここは「凧落とし屋」だよ。",
         L"谷から上がってくる凧を、\n羽子板で羽根を打って落としておくれ。",
-        L"金色の凧を落とすと、\nしばらく羽根が連射できるぞ。",
+        L"金色の凧を落とすと、しばらく\n連射・散弾・即着弾のどれかが使えるぞ。",
+        L"何枚も落とせば、力が重なるぞ。\n連射で散弾なんてのも、夢じゃない！",
         L"時間は3分。最後には大きな凧も出てくるから、\n気をつけな！",
         L"さあ、崖のふちで谷をねらっておくれ。\nいっちょ、たのむよ！",
     };
@@ -380,6 +381,17 @@ void Shopkeeper::UpdateTalk()
             SetLine(m_lineIndex + 1);
             return;
         }
+        else if (GameSettings::GetDifficulty() != GameSettings::enDifficultyEasy)
+        {
+            // 会話おしまい。「難しい」「神業」は、なれた人向けなので試し打ち(チュートリアル)は聞かずに本番へ
+            m_isPractice = false;
+            if (m_player != nullptr)
+            {
+                m_player->GivePaddle();   // 店主から羽子板を受け取る
+            }
+            m_state = enState_FadeOut;   // 画面を暗くして、崖の前へ
+            return;
+        }
         else
         {
             // 会話おしまい。試し打ちしていくか聞く
@@ -564,7 +576,7 @@ void Shopkeeper::UpdatePracticeEnd()
 
 void Shopkeeper::EndPractice()
 {
-    // 練習で取った点・撃墜数・連射を消して、本番の前の状態に戻す
+    // 練習で取った点・撃墜数・能力を消して、本番の前の状態に戻す
     //  (画面が真っ暗な間に呼ぶ。ここからはゲームが止まる = スタート待ち)
     GameSettings::SetPractice(false);
     Enemy::ResetDefeatedCount();

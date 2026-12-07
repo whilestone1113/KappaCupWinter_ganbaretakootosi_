@@ -58,7 +58,13 @@ public:
     float GetHitRadius() const { return m_hitRadius; }
     bool IsHit(const Vector3& point, float radius) const;   
     // start → end の線が、黄色い部分(薄い箱)を通るか(予測線が凧の後ろに隠れるかを調べる)
-    bool IsCrossLine(const Vector3& start, const Vector3& end) const;
+    bool IsCrossLine(const Vector3& start, const Vector3& end) const
+    {
+        return GetCrossLineRate(start, end) >= 0.0f;
+    }
+    // start → end の線が、黄色い部分(薄い箱)に入る所を 0.0(start)〜1.0(end) で返す。通らなければ -1.0
+    //  (即着弾の能力で、一番手前の凧を探すのに使う)
+    float GetCrossLineRate(const Vector3& start, const Vector3& end) const;
     bool IsAlive() const { return m_isActive && m_state == enAlive; }
 
     // ダメージを受ける
@@ -67,7 +73,7 @@ public:
     // 全エネミーのリスト(弾の当たり判定で使う)
     static std::vector<Enemy*>& GetList() { return s_enemyList; }
 
-    // 能力付与タイプを倒したらtrueになるフラグ
+    // 能力付与タイプを倒したらtrueになるフラグ(Player が見て、連射・散弾・即着弾のどれかをもらう)
     static bool HasAbilityFlag() { return s_abilityFlag; }
     static void ResetAbilityFlag() { s_abilityFlag = false; }
 

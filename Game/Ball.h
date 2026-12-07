@@ -18,6 +18,9 @@ public:
     // 飛んでいる弾を消す(試し打ちが終わった時に、残った弾が本番で当たらないように)
     void Cancel() { Park(); }
 
+    // 撃ってからの時間(秒)。弾が足りない時に、一番古い弾を使い回すのに使う
+    float GetFlyTime() const { return m_timer; }
+
     // 飛んでいない(使える)状態か
     bool IsDead() const
     {
@@ -37,6 +40,9 @@ public:
     static constexpr float DELTA_TIME = 1.0f / 60.0f;
 
     static float GetSpeed(bool ads) { return ads ? ADS_SPEED : SPEED; }
+
+    // 1発で凧に与えるダメージ(「神の羽子板」の時はボスも一撃)。即着弾の能力も同じ値を使う
+    static int GetDamage();
     static float GetGravity(bool ads) { return ads ? ADS_GRAVITY : GRAVITY; }
 
 private:

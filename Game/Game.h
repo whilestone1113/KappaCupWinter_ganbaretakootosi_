@@ -59,6 +59,8 @@ private:
     bool       m_isTimeUp = false;     // 0になったらtrue
     FontRender m_timerFont;            // 時間の表示
     FontRender m_difficultyFont;       // 左上の「難易度　難しい」(今どの難易度で遊んでいるか)
+    bool m_shownOneShotOn = false;     // 左上の表示に「神の羽子板」を書いているか
+    void UpdateDifficultyFont();       // 左上の難易度の表示を作る(設定画面で神の羽子板を切りかえた時も)
 
     std::mt19937 m_rand{ std::random_device{}() };
 
@@ -67,6 +69,7 @@ private:
     static constexpr int   ENEMY_NUM_MIN = 5;          // 飛んでいる凧の数(最初)
     static constexpr int   ENEMY_NUM_MAX = 10;         // 飛んでいる凧の数(一番むずかしい時)
     static constexpr int   ENEMY_NUM_BOSS = 4;         // ボスと戦っている間の凧の数(ボスに集中できるよう少なめ)
+    static constexpr int   SPECIAL_MAX_NUM = 3;        // 能力付与(金の凧)が同時に飛んでいてよい数
     static constexpr int   ENEMY_POOL_PER_TYPE = 8;    // 種類ごとに先に作っておく凧の数(使い回す。護衛のタンクの分も入れて多め)
     static constexpr float SPAWN_INTERVAL_MIN = 1.0f;  // 補充する間隔(最初)
     static constexpr float SPAWN_INTERVAL_MAX = 0.4f;  // 補充する間隔(一番むずかしい時)

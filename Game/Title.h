@@ -60,6 +60,7 @@ private:
 	void UpdateOneShotToggle();       // 入力(W S / ↑ ↓ / 十字キー上下 / クリック)で切りかえる
 	void ApplyOneShotLook();
 	FontRender m_oneShotFont;         // 「神の羽子板(ボスも一撃)：使う」
+	bool m_shownOneShotOn = false;    // 今の表示が「使う」か(設定画面で切りかえた時に、表示を合わせる)
 	bool m_isOneShotHover = false;    // マウスが乗っているか(乗っている時のクリックは、スタートではなく切りかえ)
 	bool m_prevUp = false;
 	bool m_prevDown = false;

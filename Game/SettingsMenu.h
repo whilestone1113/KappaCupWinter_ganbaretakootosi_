@@ -5,6 +5,7 @@
 //  ・開いている間はゲームが止まる(GameSettings::IsMenuOpen() が true)
 //  ・音量と視点感度を変えられる。閉じた時に settings.ini に保存する
 //  ・ゲーム中に開いた時は「タイトルへ戻る」も選べる
+//  ・「神の羽子板」を解放したら、使う / 使わない も切りかえられる(すぐに反映)
 //
 //  操作
 //   キーボード     : ↑↓(W S)で選ぶ、←→(A D)で値を変える、Enter/Spaceで決定、Escで閉じる
@@ -32,13 +33,14 @@ private:
         enItemSeVolume,         // 効果音量
         enItemMouseSensitivity, // マウス感度
         enItemPadSensitivity,   // パッド感度
+        enItemOneShot,          // 神の羽子板 使う / 使わない(「神業」をクリアして解放した時だけ)
         enItemReset,            // 初期設定に戻す
         enItemControls,         // 操作方法(別のページで、キーボードとコントローラーの操作を見せる)
         enItemTitle,            // タイトルへ戻る(ゲーム中だけ)
         enItemClose,            // 閉じる
         enItemNum
     };
-    static constexpr int SLIDER_NUM = enItemReset;   // バーで値を変える項目の数
+    static constexpr int SLIDER_NUM = enItemOneShot; // バーで値を変える項目の数
 
     void Show();                            // 開いた時の状態にもどして出す
     void Layout();                          // 項目の位置を合わせる(ゲーム中かどうかで行がかわる)
@@ -83,6 +85,7 @@ private:
     FontRender m_titleFont;
     FontRender m_itemFont[enItemNum];
     FontRender m_valueFont[SLIDER_NUM];
+    FontRender m_oneShotValueFont;               // 神の羽子板の「使う」「使わない」
     FontRender m_guideFont;
 
     bool  m_isBuilt = false;    // Start で画像などを作り終わったか

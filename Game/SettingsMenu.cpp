@@ -16,10 +16,10 @@ namespace
     const float PANEL_HEIGHT = 880.0f;
 
     const float FIRST_ROW_Y = 240.0f;     // 1行目の中心の高さ
-    const float ROW_SPACE = 72.0f;        // 行の間隔(「操作方法」をふやしたので、少しつめた)
+    const float ROW_SPACE = 64.0f;        // 行の間隔(「操作方法」「神の羽子板」をふやしたので、つめた)
     const float BUTTON_GAP = 30.0f;       // バーの行とボタンの行の間の、追加のすき間
     const float ROW_WIDTH = 980.0f;       // 選択中の帯の幅
-    const float ROW_HEIGHT = 70.0f;       // 選択中の帯の高さ
+    const float ROW_HEIGHT = 60.0f;       // 選択中の帯の高さ
 
     const float LABEL_X = -460.0f;        // 項目名の左端
     const float BAR_LEFT = -60.0f;        // バーの左端
@@ -45,6 +45,7 @@ namespace
     const Vector4 MENU_COLOR_TEXT(1.0f, 1.0f, 1.0f, 1.0f);
     const Vector4 MENU_COLOR_TEXT_SELECTED(1.0f, 0.85f, 0.3f, 1.0f);
     const Vector4 MENU_COLOR_GUIDE(0.75f, 0.8f, 0.9f, 1.0f);
+    const Vector4 MENU_COLOR_OFF(0.6f, 0.6f, 0.65f, 1.0f);   // 「使わない」(灰色)
 
     // ---- 値を変える幅 ----
     const float VOLUME_STEP = 0.05f;        // 5%ずつ
@@ -62,6 +63,7 @@ namespace
         L"効果音量",
         L"マウス感度",
         L"パッド感度",
+        L"神の羽子板",
         L"初期設定に戻す",
         L"操作方法",
         L"タイトルへ戻る",
@@ -180,11 +182,12 @@ void SettingsMenu::Layout()
         m_barFill[i].SetPosition(Vector3(BAR_LEFT, y, 0.0f));
         m_valueFont[i].SetPosition(Vector3(VALUE_X, y + FONT_HALF_HEIGHT, 0.0f));
     }
+    m_oneShotValueFont.SetPosition(Vector3(BAR_LEFT, GetRowY(enItemOneShot) + FONT_HALF_HEIGHT, 0.0f));
     // 項目名。ボタン(初期設定に戻す・タイトルへ戻る・閉じる)は真ん中にそろえる
     for (int i = 0; i < enItemNum; i++)
     {
         float y = GetRowY(i) + FONT_HALF_HEIGHT;
-        if (i < SLIDER_NUM)
+        if (i < SLIDER_NUM || i == enItemOneShot)
         {
             m_itemFont[i].SetPosition(Vector3(LABEL_X, y, 0.0f));
         }
@@ -216,6 +219,7 @@ bool SettingsMenu::Start()
         InitPlate(m_barKnob[i], KNOB_WIDTH, KNOB_HEIGHT, Vector2(0.5f, 0.5f), MENU_COLOR_KNOB);
         m_valueFont[i].SetScale(ITEM_FONT_SCALE);
     }
+    m_oneShotValueFont.SetScale(ITEM_FONT_SCALE);
 
     // 見出し
     const float titleScale = 1.6f;
@@ -324,6 +328,11 @@ bool SettingsMenu::IsItemEnabled(int item) const
     {
         return m_isInGame;
     }
+    // 「神の羽子板」は、解放した後だけ
+    if (item == enItemOneShot)
+    {
+        return GameSettings::IsOneShotUnlocked();
+    }
     return true;
 }
 
@@ -331,6 +340,10 @@ float SettingsMenu::GetRowY(int item) const
 {
     // 出していない項目の分は、下の項目をつめる
     int slot = item;
+    if (IsItemEnabled(enItemOneShot) == false && item > enItemOneShot)
+    {
+        slot--;
+    }
     if (m_isInGame == false && item > enItemTitle)
     {
         slot--;
@@ -534,6 +547,9 @@ void SettingsMenu::Decide()
 {
     switch (m_selected)
     {
+    case enItemOneShot:
+        GameSettings::SetOneShotOn(GameSettings::IsOneShotOn() == false);
+        break;
     case enItemReset:
         GameSettings::ResetToDefault();
         break;
@@ -567,6 +583,10 @@ void SettingsMenu::ChangeValue(int item, int step)
         break;
     case enItemPadSensitivity:
         GameSettings::SetPadSensitivity(Snap(GameSettings::GetPadSensitivity() + SENSITIVITY_STEP * s, SENSITIVITY_STEP));
+        break;
+    case enItemOneShot:
+        // 左右のどちらでも、使う / 使わない を切りかえる
+        GameSettings::SetOneShotOn(GameSettings::IsOneShotOn() == false);
         break;
     default:
         break;
@@ -649,6 +669,18 @@ void SettingsMenu::Refresh()
         m_valueFont[i].SetText(text);
         m_valueFont[i].SetColor(i == m_selected ? MENU_COLOR_TEXT_SELECTED : MENU_COLOR_TEXT);
     }
+
+    // 神の羽子板(「＜ 使う ＞」。使わない時は灰色)
+    const bool isOneShotOn = GameSettings::IsOneShotOn();
+    m_oneShotValueFont.SetText(isOneShotOn ? L"＜　使う　＞" : L"＜ 使わない ＞");
+    if (m_selected == enItemOneShot)
+    {
+        m_oneShotValueFont.SetColor(MENU_COLOR_TEXT_SELECTED);
+    }
+    else
+    {
+        m_oneShotValueFont.SetColor(isOneShotOn ? MENU_COLOR_TEXT : MENU_COLOR_OFF);
+    }
 }
 
 void SettingsMenu::Close()
@@ -714,6 +746,11 @@ void SettingsMenu::Render(RenderContext& rc)
         m_barFill[i].Draw(rc);
         m_barKnob[i].Draw(rc);
         m_valueFont[i].Draw(rc);
+    }
+
+    if (IsItemEnabled(enItemOneShot))
+    {
+        m_oneShotValueFont.Draw(rc);
     }
 
     m_titleFont.Draw(rc);

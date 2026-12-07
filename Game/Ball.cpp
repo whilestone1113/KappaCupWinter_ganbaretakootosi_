@@ -12,9 +12,18 @@ namespace
     const int ONE_SHOT_DAMAGE = 9999;
 }
 
+int Ball::GetDamage()
+{
+    // 「神の羽子板」(神業をクリアしたごほうび)を使っている時は、ボスも一撃
+    return GameSettings::IsOneShotOn() ? ONE_SHOT_DAMAGE : 1;
+}
+
 void Ball::Create()
 {
     // 重い処理(モデルの読み込みと当たり判定づくり)は、ここで1回だけ
+    //  レイトレーシングは使っていない(Game・Title で切っている)ので、レイトレの世界には登録しない
+    //  (登録すると、弾の数だけ読み込みとタイトルへ戻る時の片付けが重くなり、画面が固まる原因になる)
+    m_modelRender.SetRaytracingWorld(false);
     m_modelRender.Init("Assets/hane_model/hane.tkm");
 
     m_isDead = true;
@@ -166,8 +175,7 @@ void Ball::UpdateFlying()
             // 黄色い部分(薄い箱)に弾が触れたか調べる
             if (enemy->IsHit(checkPosition, HIT_RADIUS))
             {
-                // 「神の羽子板」(神業をクリアしたごほうび)を使っている時は、ボスも一撃
-                enemy->Damage(GameSettings::IsOneShotOn() ? ONE_SHOT_DAMAGE : 1);
+                enemy->Damage(GetDamage());
                 m_isDead = true;
                 return;
             }

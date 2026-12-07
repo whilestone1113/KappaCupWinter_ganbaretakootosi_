@@ -98,8 +98,8 @@ namespace
     const float STICK_THRESHOLD = 0.5f;          // スティックをこれ以上倒したら、左右とみなす
 
     // ---- 神の羽子板(「神業」をクリアすると出てくる) ----
-    const wchar_t* ONE_SHOT_ON_TEXT = L"神の羽子板(ボスも一撃)：「使う」";
-    const wchar_t* ONE_SHOT_OFF_TEXT = L"神の羽子板(ボスも一撃)：使わない";
+    const wchar_t* ONE_SHOT_ON_TEXT = L"神の羽子板(一撃・能力ぜんぶ)：「使う」";
+    const wchar_t* ONE_SHOT_OFF_TEXT = L"神の羽子板(一撃・能力ぜんぶ)：使わない";
     const float ONE_SHOT_Y = -178.0f;            // 文字の真ん中の高さ(難易度の説明と「はじめる」の間)
     const float ONE_SHOT_SCALE = 0.85f;
     const float ONE_SHOT_HIT_HALF_W = 380.0f;    // マウスを乗せた時の範囲
@@ -397,6 +397,12 @@ void Title::Update()
     // 背景の凧とカメラ(設定画面を開いている間も動かす)
     UpdateScene();
 
+    // 設定画面で神の羽子板を切りかえたら、表示を合わせる
+    if (m_shownOneShotOn != GameSettings::IsOneShotOn())
+    {
+        ApplyOneShotLook();
+    }
+
     // 設定画面が開いている間は、タイトルの操作を受け付けない
     if (GameSettings::IsMenuOpen())
     {
@@ -668,6 +674,7 @@ void Title::UpdateOneShotToggle()
 void Title::ApplyOneShotLook()
 {
     const bool isOn = GameSettings::IsOneShotOn();
+    m_shownOneShotOn = isOn;
     SetCenter(m_oneShotFont, isOn ? ONE_SHOT_ON_TEXT : ONE_SHOT_OFF_TEXT, 0.0f, ONE_SHOT_Y, ONE_SHOT_SCALE,
         isOn ? GOLD_INK_COLOR : UNSELECTED_COLOR);
 }
