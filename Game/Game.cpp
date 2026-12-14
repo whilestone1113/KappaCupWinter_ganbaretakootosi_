@@ -14,6 +14,53 @@
 #include "GameSettings.h"
 #include "SettingsMenu.h"
 
+namespace
+{
+	// ---- ボスを倒した時の文字(筆文字。大きく出て小さくなり、最後にすっと消える) ----
+	const wchar_t* BOSS_MESSAGE_TEXT = L"ボス撃破！";
+	const float BOSS_MESSAGE_Y = 170.0f;          // 文字の真ん中の高さ(画面の真ん中が0)
+	const float BOSS_MESSAGE_SCALE = 2.6f;
+	const float BOSS_MESSAGE_SUB_Y = 60.0f;       // 「+3000点」の真ん中の高さ
+	const float BOSS_MESSAGE_SUB_SCALE = 1.5f;
+	const float BOSS_MESSAGE_POP_TIME = 0.18f;    // 大きい所から、元の大きさになるまで
+	const float BOSS_MESSAGE_POP_SCALE = 2.2f;    // 出始めの大きさ(元の何倍か)
+	const float BOSS_MESSAGE_FADE_TIME = 0.5f;    // 最後のこの時間で消える
+	const Vector4 BOSS_MESSAGE_COLOR(1.0f, 0.82f, 0.28f, 1.0f);     // 金色
+	const Vector4 BOSS_MESSAGE_SUB_COLOR(1.0f, 0.97f, 0.9f, 1.0f);  // 白
+	const Vector4 BOSS_MESSAGE_EDGE_COLOR(0.07f, 0.06f, 0.06f, 1.0f); // 墨のふち
+	const float BOSS_MESSAGE_EDGE_SIZE = 4.0f;
+	// 筆文字の大きさ(大きさ1の時)。半角1文字 ≒ 22、全角1文字 ≒ 44、高さ ≒ 44
+	const float BRUSH_HALF_HEIGHT = 22.0f;
+
+	float EstimateBrushWidth(const wchar_t* text)
+	{
+		float width = 0.0f;
+		for (const wchar_t* c = text; *c != L'\0'; c++)
+		{
+			width += (*c < 0x100) ? 22.0f : 44.0f;
+		}
+		return width;
+	}
+
+	// 文字の色に透明度を掛ける(文字の描画は色と透明度を掛け合わせた値を使うため)
+	Vector4 PremultiplyColor(const Vector4& color, float alpha)
+	{
+		float a = color.w * alpha;
+		return Vector4(color.x * a, color.y * a, color.z * a, a);
+	}
+
+	// 文字の真ん中を (0, y) にして、大きさと透明度を決める(拡大の中心も文字の真ん中)
+	void SetCenterFont(FontRender& font, float halfWidth, float y, float scale, const Vector4& color, float alpha)
+	{
+		font.SetScale(scale);
+		font.SetColor(PremultiplyColor(color, alpha));
+		font.SetShadowParam(true, BOSS_MESSAGE_EDGE_SIZE, PremultiplyColor(BOSS_MESSAGE_EDGE_COLOR, alpha));
+		//  (エンジンの中で y は「1 - y」にされ、単位はピクセルなので、こう渡す)
+		font.SetPivot(halfWidth, 1.0f - BRUSH_HALF_HEIGHT);
+		font.SetPosition(Vector3(0.0f, y, 0.0f));
+	}
+}
+
 
 bool Game::Start()
 {
@@ -164,9 +211,9 @@ void Game::LoadHud()
 
 	// (操作説明は、左下の「移動」「射撃」アイコンで出す。Player が描く)
 
-	// ボスの文字(出す時に中身を入れる)
-	m_messageFont.SetPosition(Vector3(-200.0f, 150.0f, 0.0f));
-	m_messageFont.SetScale(2.0f);
+	// ボスを倒した時の文字(出す時に中身を入れる。筆文字に、墨のふち)
+	m_messageFont.SetFontType(enFontType_Brush);
+	m_messageSubFont.SetFontType(enFontType_Brush);
 	m_bossHpFont.SetPosition(Vector3(-BOSS_HP_BAR_WIDTH * 0.5f, BOSS_HP_BAR_Y + 65.0f, 0.0f));   // バーの左上
 	m_bossHpFont.SetFontType(enFontType_Brush);   // 和風の筆文字(残り時間・得点と同じ)
 	m_bossHpFont.SetScale(0.9f);
@@ -380,16 +427,18 @@ void Game::UpdateBoss(float deltaTime)
 	if (m_isBossSpawned && m_wasBossDefeated == false && Enemy::IsBossDefeated())
 	{
 		m_wasBossDefeated = true;
+		m_messageFont.SetText(BOSS_MESSAGE_TEXT);
 		wchar_t text[64];
-		swprintf_s(text, L"BOSS 撃破!  +%d", Enemy::GetPoint(Enemy::enBoss));
-		m_messageFont.SetText(text);
-		m_messageFont.SetColor(Vector4(1.0f, 0.85f, 0.3f, 1.0f));
+		swprintf_s(text, L"+%d点", Enemy::GetPoint(Enemy::enBoss));
+		m_messageSubFont.SetText(text);
+		m_messageSubHalfWidth = EstimateBrushWidth(text) * 0.5f;
 		m_messageTimer = MESSAGE_TIME;
 	}
 
 	if (m_messageTimer > 0.0f)
 	{
 		m_messageTimer -= deltaTime;
+		UpdateBossMessage();
 	}
 
 	UpdateBossGuards(deltaTime);
@@ -651,6 +700,29 @@ void Game::SpawnEnemy(float startY)
 	enemy->Activate(pos, targetY, player->GetPosition());
 }
 
+void Game::UpdateBossMessage()
+{
+	const float elapsed = MESSAGE_TIME - m_messageTimer;   // 出てからの時間
+
+	// 大きい所からドン!と小さくなる(「+3000点」は少しおくれて出る)
+	float p = fminf(elapsed / BOSS_MESSAGE_POP_TIME, 1.0f);
+	float ease = 1.0f - (1.0f - p) * (1.0f - p) * (1.0f - p);
+	float rate = BOSS_MESSAGE_POP_SCALE + (1.0f - BOSS_MESSAGE_POP_SCALE) * ease;
+	float subP = fmaxf(0.0f, fminf((elapsed - 0.25f) / BOSS_MESSAGE_POP_TIME, 1.0f));
+
+	// 最後にすっと消える
+	float alpha = fminf(p * 2.0f, 1.0f);
+	if (m_messageTimer < BOSS_MESSAGE_FADE_TIME)
+	{
+		alpha = fmaxf(0.0f, m_messageTimer / BOSS_MESSAGE_FADE_TIME);
+	}
+
+	SetCenterFont(m_messageFont, EstimateBrushWidth(BOSS_MESSAGE_TEXT) * 0.5f, BOSS_MESSAGE_Y,
+		BOSS_MESSAGE_SCALE * rate, BOSS_MESSAGE_COLOR, alpha);
+	SetCenterFont(m_messageSubFont, m_messageSubHalfWidth, BOSS_MESSAGE_SUB_Y,
+		BOSS_MESSAGE_SUB_SCALE * (1.3f - 0.3f * subP), BOSS_MESSAGE_SUB_COLOR, alpha * subP);
+}
+
 void Game::Render(RenderContext& rc)
 {
 	// 店主に話しかけるまでは、残り時間は出さない
@@ -670,6 +742,7 @@ void Game::Render(RenderContext& rc)
 	if (m_messageTimer > 0.0f)
 	{
 		m_messageFont.Draw(rc);
+		m_messageSubFont.Draw(rc);
 	}
 }
 

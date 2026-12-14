@@ -115,12 +115,15 @@ private:
 
     // ボス
     static constexpr float BOSS_APPEAR_TIME = 60.0f;   // 残り時間がこの秒数になったらボスが出る
-    static constexpr float MESSAGE_TIME = 3.0f;        // 「BOSS 撃破!」の文字を出しておく秒数
+    static constexpr float MESSAGE_TIME = 3.0f;        // 「ボス撃破！」の文字を出しておく秒数
     Enemy*     m_boss = nullptr;
     bool       m_isBossSpawned = false;
     bool       m_wasBossDefeated = false;
     float      m_messageTimer = 0.0f;
-    FontRender m_messageFont;          // 「BOSS 撃破!」
+    float      m_messageSubHalfWidth = 0.0f;   // 「+3000点」の幅の半分(大きさ1の時)
+    FontRender m_messageFont;          // 「ボス撃破！」(筆文字。大きく出て、すっと消える)
+    FontRender m_messageSubFont;       // その下の「+3000点」
+    void UpdateBossMessage();          // 「ボス撃破！」の大きさと透明度を、出てからの時間に合わせる
     FontRender m_bossHpFont;           // ボスのHPの文字(BOSS 25/40)
     // ボスのHPバー(黒いふちの、緑のゲージ)
     static constexpr float BOSS_HP_BAR_WIDTH = 800.0f;   // ゲージの長さ
