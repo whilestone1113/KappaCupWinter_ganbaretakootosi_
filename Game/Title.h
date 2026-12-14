@@ -12,11 +12,18 @@ class Title : public IGameObject
 {
 public:
 	~Title();
+	// 読み込みは何フレームかに分けて行う(TitleLoading のゲージが進むように)。終わるまで false を返す
 	bool Start();
+	float GetLoadProgress() const { return (float)m_loadStep / (float)LOAD_STEP_NUM; }
+	bool  IsLoaded() const { return m_loadStep >= LOAD_STEP_NUM; }
 	void Update();
 	void Render(RenderContext& rc);
 
 private:
+	static constexpr int LOAD_STEP_NUM = 4;
+	int  m_loadStep = 0;              // 読み込みの段(0:音と設定 1:マップ 2:空と凧 3:文字)
+	void InitUi();                    // 文字などを作る(読み込みの最後)
+
 	// ---- 背景の 3D(崖と、上がっていく凧) ----
 	void InitScene();
 	void UpdateScene();               // 凧を上げて、カメラをゆっくり動かす
@@ -51,6 +58,7 @@ private:
 	static constexpr int DIFFICULTY_NUM = 3;
 	FontRender m_difficultyFonts[DIFFICULTY_NUM];   // 「かんたん」「難しい」「神業」
 	FontRender m_godLockFont;         // 「神業」がえらべない時の、解放のしかた
+	SpriteRender m_godLockIcon;       // 「神業」がえらべない時の、鍵のマーク(「？？？」の左)
 	FontRender m_difficultyInfoFont;  // えらんでいる難易度の説明
 	FontRender m_selectGuideFont;     // 「A D / 十字キー : 難易度をえらぶ」
 	bool m_prevLeft = false;          // 前のフレームで左を押していたか(押した瞬間を調べる用)

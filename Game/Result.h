@@ -47,6 +47,8 @@ private:
         enPopTitle,
         enPopLine0,                          // 種類ごとの内訳(TYPE_NUM 行)
         enPopBoss = enPopLine0 + TYPE_NUM,   // ボス
+        enPopEscape,                         // 逃した凧(減点)
+        enPopPurple,                         // 紫の凧(「神業」だけ。当てたら減点、見逃したら得点)
         enPopDefeat,                         // 合計の撃破数
         enPopScore,                          // 合計の得点(一番下)
         enPopNum
@@ -79,6 +81,7 @@ private:
     PopText m_unlock;
     bool  m_hasUnlock = false;
 
+    bool  m_hasPurpleLine = false; // 紫の凧の行を出すか(「神業」だけ)
     bool  m_isClear = false;
     float m_timer = 0.0f;      // 画面に来てからの時間
     float m_stampTime = 0.0f;  // ハンコが押される時間

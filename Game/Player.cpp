@@ -127,14 +127,16 @@ void Player::UpdateScore()
 {
 	const float deltaTime = 1.0f / 60.0f;
 
-	// ポイントが増えたら「+150」を出す(同時に倒したら合計)
+	// ポイントが変わったら「+150」を出す(同時に倒したら合計)
+	//  へった時(凧を逃した・紫の凧に当てた)は、赤い「-30」
 	int score = Enemy::GetScore();
-	if (score > m_lastScore)
+	if (score != m_lastScore)
 	{
 		wchar_t popup[32];
-		swprintf_s(popup, L"+%d", score - m_lastScore);
+		swprintf_s(popup, L"%+d", score - m_lastScore);
 		m_scorePopupFont.SetText(popup);
 		m_scorePopupTimer = SCORE_POPUP_TIME;
+		m_isScorePopupMinus = (score < m_lastScore);
 	}
 	m_lastScore = score;
 
@@ -147,7 +149,14 @@ void Player::UpdateScore()
 		float alpha = fminf(1.0f, rate * 2.0f);              // 後半で消える
 		m_scorePopupFont.SetPosition(Vector3(SCORE_POPUP_POS.x, SCORE_POPUP_POS.y + (1.0f - rate) * 30.0f, 0.0f));
 		// 文字は色に透明度を掛けておく
-		m_scorePopupFont.SetColor(Vector4(1.0f * alpha, 0.85f * alpha, 0.3f * alpha, alpha));
+		if (m_isScorePopupMinus)
+		{
+			m_scorePopupFont.SetColor(Vector4(1.0f * alpha, 0.25f * alpha, 0.2f * alpha, alpha));   // 赤
+		}
+		else
+		{
+			m_scorePopupFont.SetColor(Vector4(1.0f * alpha, 0.85f * alpha, 0.3f * alpha, alpha));   // 金色
+		}
 	}
 
 	wchar_t text[64];

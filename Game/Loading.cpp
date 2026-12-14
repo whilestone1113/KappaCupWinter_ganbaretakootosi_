@@ -2,6 +2,7 @@
 #include "Loading.h"
 #include "ControlHint.h"
 #include "Game.h"
+#include "Title.h"
 #include "Shopkeeper.h"
 #include "GameSettings.h"
 #include "Input.h"
@@ -46,9 +47,14 @@ namespace
     const Vector4 START_EDGE_COLOR(0.0f, 0.0f, 0.0f, 1.0f);
     const float   START_EDGE_SIZE = 3.0f;
 
-    // Gameを作ってから、何フレーム待ってから消し始めるか
-    // (Gameを作った次のフレームでマップやプレイヤー、その次で空や凧を読み込むため)
-    const int WAIT_FRAMES_AFTER_CREATE = 4;
+    // Gameの読み込みが終わってから、何フレーム待ってから消し始めるか
+    // (最後に作ったもの(空など)の Start と、最初の描画が終わるのを待つ)
+    const int WAIT_FRAMES_AFTER_LOADED = 3;
+
+    // 明るさの自動調整(明暗順応)を、すぐに今の画面に合わせ続ける時間(秒)
+    //  ロード画面が出ている間は毎フレーム呼んで、裏の 3D 画面の明るさにすぐ合わせておく
+    //  (合わせないと、真っ暗だった時の明るさのまま、ゲーム画面が白飛びして見える)
+    const float ADAPT_INSTANT_TIME = 0.5f;
 
     // フェードアウトにかける時間(秒)
     const float FADE_TIME = 0.4f;
@@ -182,41 +188,41 @@ void Loading::Update()
     {
         if (m_frame >= 2)
         {
-            NewGO<Game>(0, "game");
+            m_game = NewGO<Game>(0, "game");
             m_isGameCreated = true;
         }
         return;
     }
 
     // ---- 読み込みが終わるまで待つ ----
+    //  Game は何フレームかに分けて読み込む(Game::GetLoadProgress で進み具合が分かる)
     if (m_isReady == false)
     {
-        if (m_framesAfterCreate < WAIT_FRAMES_AFTER_CREATE)
+        // ロード画面の裏の 3D 画面に、明るさをすぐ合わせ続ける(白飛び対策)
+        g_renderingEngine->NotifyChangeScene(ADAPT_INSTANT_TIME);
+
+        const bool isLoaded = (m_game != nullptr && m_game->IsLoaded());
+        if (isLoaded && m_framesAfterCreate < WAIT_FRAMES_AFTER_LOADED)
         {
             m_framesAfterCreate++;
         }
 
-        // ゲージは「進んだフレーム数 ÷ 待つフレーム数」に向かって伸ばす
-        //  (読み込み中は画面が止まるので、段階的に伸びる)
-        float target = (float)m_framesAfterCreate / (float)WAIT_FRAMES_AFTER_CREATE;
+        // ゲージは、読み込みの進み具合に向かって伸ばす(最後の待ちの分も少し入れる)
+        float target = (m_game != nullptr) ? m_game->GetLoadProgress() * 0.9f : 0.0f;
+        target += 0.1f * (float)m_framesAfterCreate / (float)WAIT_FRAMES_AFTER_LOADED;
         m_gaugeRate += (target - m_gaugeRate) * GAUGE_FOLLOW;
-        if (target - m_gaugeRate < 0.005f)
+        if (fabsf(target - m_gaugeRate) < 0.005f)
         {
             m_gaugeRate = target;
         }
         UpdateGauge();
 
         // ゲージが満タンになったら、読み込み完了。ロード画面を消し始める
-        if (m_framesAfterCreate >= WAIT_FRAMES_AFTER_CREATE && m_gaugeRate >= 1.0f)
+        if (m_framesAfterCreate >= WAIT_FRAMES_AFTER_LOADED && m_gaugeRate >= 1.0f)
         {
             m_isReady = true;
             SetupFontRight(m_titleFont, L"READY!", AREA_RIGHT, STATUS_Y, STATUS_SCALE);
             ApplyAlpha(1.0f);
-
-            // 明るさの自動調整(明暗順応)を、すぐにゲーム画面に合わせる
-            //  (ロード中は3Dの画面が真っ暗なので、そのままだと
-            //   ゲーム画面がまぶしく白っぽく見えて、ゆっくり元にもどってしまう)
-            g_renderingEngine->NotifyChangeScene(FADE_TIME + 0.2f);
         }
         return;
     }
@@ -224,6 +230,8 @@ void Loading::Update()
     // ---- ロード画面をフェードアウトして、ゲーム画面を見せる ----
     if (m_isFadedOut == false)
     {
+        // 消えている間も、明るさはすぐ合わせ続ける(消えたあと少しの間も、すぐ合わせる)
+        g_renderingEngine->NotifyChangeScene(ADAPT_INSTANT_TIME);
         m_alpha -= DELTA_TIME / FADE_TIME;
         if (m_alpha <= 0.0f)
         {
@@ -392,6 +400,123 @@ void Loading::Render(RenderContext& rc)
         return;
     }
 
+    m_background.Draw(rc);
+    m_gaugeFrame.Draw(rc);
+    m_gaugeBack.Draw(rc);
+    m_gaugeFill.Draw(rc);
+    m_titleFont.Draw(rc);
+    m_hint.Draw(rc);
+}
+
+
+// ===========================================================================
+// タイトルへ戻る時のロード画面(TitleLoading)
+// ===========================================================================
+namespace
+{
+    // タイトルの読み込みが終わってから、何フレーム待ってから消し始めるか
+    const int TITLE_WAIT_FRAMES_AFTER_LOADED = 3;
+}
+
+TitleLoading::~TitleLoading()
+{
+}
+
+bool TitleLoading::Start()
+{
+    // 見た目はゲームの前のロード画面と同じ(凧の種類の紹介 + 右下のゲージ + 左下の操作説明)
+    m_background.Init(BACKGROUND_TEXTURE, (float)UI_SPACE_WIDTH, (float)UI_SPACE_HEIGHT);
+    m_background.SetPivot(Vector2(0.5f, 0.5f));
+    m_background.SetPosition(Vector3::Zero);
+
+    SetupFontRight(m_titleFont, L"NOW LOADING...", AREA_RIGHT, STATUS_Y, STATUS_SCALE);
+
+    const float gaugeLeft = AREA_RIGHT - GAUGE_WIDTH;
+    const float gaugeCenterX = AREA_RIGHT - GAUGE_WIDTH * 0.5f;
+    SetupBar(m_gaugeFrame, GAUGE_WIDTH + GAUGE_EDGE * 2.0f, GAUGE_HEIGHT + GAUGE_EDGE * 2.0f,
+        Vector2(0.5f, 0.5f), Vector3(gaugeCenterX, GAUGE_Y, 0.0f));
+    SetupBar(m_gaugeBack, GAUGE_WIDTH, GAUGE_HEIGHT,
+        Vector2(0.5f, 0.5f), Vector3(gaugeCenterX, GAUGE_Y, 0.0f));
+    SetupBar(m_gaugeFill, GAUGE_WIDTH, GAUGE_HEIGHT,
+        Vector2(0.0f, 0.5f), Vector3(gaugeLeft, GAUGE_Y, 0.0f));
+
+    m_hint.Init(AREA_LEFT, HINT_TOP, HINT_SCALE);
+
+    ApplyAlpha(1.0f);
+    return true;
+}
+
+void TitleLoading::Update()
+{
+    m_frame++;
+
+    // ---- ロード画面が1回表示されてから、タイトルを作る ----
+    if (m_title == nullptr)
+    {
+        if (m_frame >= 2)
+        {
+            m_title = NewGO<Title>(0, "title");
+        }
+        return;
+    }
+
+    if (m_isReady == false)
+    {
+        // ロード画面の裏の 3D 画面に、明るさをすぐ合わせ続ける(白飛び対策)
+        g_renderingEngine->NotifyChangeScene(ADAPT_INSTANT_TIME);
+
+        const bool isLoaded = m_title->IsLoaded();
+        if (isLoaded && m_framesAfterLoaded < TITLE_WAIT_FRAMES_AFTER_LOADED)
+        {
+            m_framesAfterLoaded++;
+        }
+        float target = m_title->GetLoadProgress() * 0.9f
+            + 0.1f * (float)m_framesAfterLoaded / (float)TITLE_WAIT_FRAMES_AFTER_LOADED;
+        m_gaugeRate += (target - m_gaugeRate) * GAUGE_FOLLOW;
+        if (fabsf(target - m_gaugeRate) < 0.005f)
+        {
+            m_gaugeRate = target;
+        }
+        m_gaugeFill.SetScale(Vector3(m_gaugeRate, 1.0f, 1.0f));
+        m_gaugeFill.Update();
+
+        if (m_framesAfterLoaded >= TITLE_WAIT_FRAMES_AFTER_LOADED && m_gaugeRate >= 1.0f)
+        {
+            m_isReady = true;
+        }
+        return;
+    }
+
+    // ---- ふわっと消して、タイトルを見せる ----
+    g_renderingEngine->NotifyChangeScene(ADAPT_INSTANT_TIME);
+    m_alpha -= DELTA_TIME / FADE_TIME;
+    if (m_alpha <= 0.0f)
+    {
+        m_alpha = 0.0f;
+        ApplyAlpha(m_alpha);
+        DeleteGO(this);
+        return;
+    }
+    ApplyAlpha(m_alpha);
+}
+
+void TitleLoading::ApplyAlpha(float alpha)
+{
+    m_background.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, alpha));
+    m_background.Update();
+    m_gaugeFrame.SetMulColor(Vector4(GAUGE_EDGE_COLOR.x, GAUGE_EDGE_COLOR.y, GAUGE_EDGE_COLOR.z, alpha));
+    m_gaugeFrame.Update();
+    m_gaugeBack.SetMulColor(Vector4(GAUGE_BACK_COLOR.x, GAUGE_BACK_COLOR.y, GAUGE_BACK_COLOR.z, alpha));
+    m_gaugeBack.Update();
+    m_gaugeFill.SetScale(Vector3(m_gaugeRate, 1.0f, 1.0f));
+    m_gaugeFill.SetMulColor(Vector4(GAUGE_FILL_COLOR.x, GAUGE_FILL_COLOR.y, GAUGE_FILL_COLOR.z, alpha));
+    m_gaugeFill.Update();
+    m_hint.SetAlpha(alpha);
+    m_titleFont.SetColor(Vector4(alpha, alpha, alpha, alpha));
+}
+
+void TitleLoading::Render(RenderContext& rc)
+{
     m_background.Draw(rc);
     m_gaugeFrame.Draw(rc);
     m_gaugeBack.Draw(rc);

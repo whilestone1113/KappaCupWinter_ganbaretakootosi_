@@ -2,6 +2,9 @@
 
 #include "ControlHint.h"
 
+class Game;
+class Title;
+
 // ロード画面
 //  ・タイトルからインゲームに進む時に出す
 //  ・先にロード画面を1回表示してから Game を作る(読み込み中は画面が止まるため)
@@ -39,7 +42,8 @@ private:
 
     int   m_frame = 0;              // ロード画面が出てからのフレーム数
     bool  m_isGameCreated = false;  // Gameを作ったか
-    int   m_framesAfterCreate = 0;  // Gameを作ってからのフレーム数
+    Game* m_game = nullptr;         // 作った Game(読み込みの進み具合を見る)
+    int   m_framesAfterCreate = 0;  // Gameの読み込みが終わってからのフレーム数
     bool  m_isReady = false;        // 読み込みが終わったか(ロード画面のフェードアウト中)
     bool  m_isFadedOut = false;     // ロード画面が消えたか(ゲーム画面でスタート待ち)
     bool  m_isIntro = false;        // 店主に話しかけるのを待っているか
@@ -50,4 +54,37 @@ private:
     float m_countHalfWidth = 0.0f;  // 今の文字の幅の半分(大きさ1の時)
     float m_gaugeRate = 0.0f;       // ゲージの長さ(0.0〜1.0)
     float m_alpha = 1.0f;           // 透明度(1.0 = 見える、0.0 = 消える)
+};
+
+
+// タイトルへ戻る時(リザルト・設定画面の「タイトルへ戻る」・起動した時)のロード画面
+//  ・先にロード画面を1回表示してから Title を作る(タイトルの背景のマップの読み込みで画面が止まるため)
+//  ・タイトルの読み込みが終わったら、ロード画面をフェードアウトして消える
+//  ・ロード画面が出ている間は、タイトルの操作は受け付けない(Title::Update が見る)
+//  ・NewGO<TitleLoading>(10, TitleLoading::NAME) で作る(優先度を高くして、タイトルの文字より上に描く)
+class TitleLoading : public IGameObject
+{
+public:
+    static constexpr const char* NAME = "titleLoading";
+    ~TitleLoading();
+    bool Start();
+    void Update();
+    void Render(RenderContext& rc);
+
+private:
+    void ApplyAlpha(float alpha);
+
+    SpriteRender m_background;
+    FontRender   m_titleFont;       // NOW LOADING...
+    SpriteRender m_gaugeFrame;
+    SpriteRender m_gaugeBack;
+    SpriteRender m_gaugeFill;
+    ControlHint  m_hint;
+
+    Title* m_title = nullptr;       // 作ったタイトル
+    int   m_frame = 0;
+    int   m_framesAfterLoaded = 0;
+    bool  m_isReady = false;
+    float m_gaugeRate = 0.0f;
+    float m_alpha = 1.0f;
 };

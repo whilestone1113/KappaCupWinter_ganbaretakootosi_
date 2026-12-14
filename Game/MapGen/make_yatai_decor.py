@@ -211,7 +211,9 @@ def main():
     print("instances", len(placements()), "verts", len(verts), "materials", len(mat_keys))
 
     with open(OUT, "wb") as f:
-        f.write(struct.pack("<BBH", 100, flat, 1))
+        # flat=1: エンジンの重い「位置が同じ頂点の法線の平均」をしない(読み込みが数秒止まっていたため)
+        #  (頂点を共有している所は、エンジンがふつうに法線を平均するので、なめらかさはほぼ同じ)
+        f.write(struct.pack("<BBH", 100, 1, 1))
         f.write(struct.pack("<IIB3x", len(mat_keys), len(verts), 4))
         for key in mat_keys:
             for name in key:

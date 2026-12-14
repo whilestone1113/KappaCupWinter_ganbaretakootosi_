@@ -27,9 +27,33 @@ public:
     //  (試し打ちを始める時・終わった時に呼ぶ)
     void ResetEnemies(int num);
 
+    // ---- 読み込み ----
+    //  ラグ対策: 読み込みを1フレームでまとめてせず、何フレームかに分けて少しずつ行う
+    //  (1フレームが何秒も止まると、ウィンドウが「応答なし」になって落ちたように見えるため)
+    //  Start() は読み込みが終わるまで false を返す(エンジンが次のフレームでまた呼ぶ)
+    float GetLoadProgress() const;          // 読み込みの進み具合(0.0〜1.0。ロード画面のゲージ)
+    bool  IsLoaded() const { return m_loadStep >= enLoad_Done; }
+
     static constexpr int ENEMY_NUM = 5;              // 最初に出す凧の数
     static constexpr int PRACTICE_ENEMY_NUM = 4;     // 試し打ちの間に飛ばしておく凧の数
 private:
+    enum EnLoadStep
+    {
+        enLoad_Map,       // マップ(地形・屋台・当たり判定)
+        enLoad_Player,    // プレイヤーとカメラ
+        enLoad_Objects,   // 予測線・能力の演出・店主
+        enLoad_Enemies,   // 凧(何フレームかに分けて作る)
+        enLoad_Sky,       // 空とボス
+        enLoad_Hud,       // 文字やゲージ
+        enLoad_Done
+    };
+    void LoadStep();              // 読み込みを1段進める
+    void LoadHud();               // 文字やゲージを作る(読み込みの最後)
+    int  GetEnemyPoolTotal() const;   // 先に作っておく凧の数(全部)
+    int  m_loadStep = enLoad_Map;
+    int  m_createdEnemyNum = 0;   // 作り終わった凧の数
+    static constexpr int ENEMIES_PER_FRAME = 6;   // 1フレームで作る凧の数
+
     void DeleteInGameObjects();   // インゲームのオブジェクトを全部片づける(自分も消す)
     void SpawnFirstEnemies(int num);  // 最初の凧を、高さをばらけさせて num 体出す
 
@@ -71,6 +95,11 @@ private:
     static constexpr int   ENEMY_NUM_BOSS = 4;         // ボスと戦っている間の凧の数(ボスに集中できるよう少なめ)
     static constexpr int   SPECIAL_MAX_NUM = 3;        // 能力付与(金の凧)が同時に飛んでいてよい数
     static constexpr int   ENEMY_POOL_PER_TYPE = 8;    // 種類ごとに先に作っておく凧の数(使い回す。護衛のタンクの分も入れて多め)
+    // 紫の凧(「神業」だけ。当てると減点、逃げきると得点)
+    static constexpr int   PURPLE_POOL_NUM = 4;        // 先に作っておく数(「神業」の時だけ作る)
+    static constexpr int   PURPLE_MAX_NUM = 3;         // 同時に飛んでいてよい数
+    static constexpr float PURPLE_RATE_MIN = 0.12f;    // 補充の時に紫の凧になる割合(最初)
+    static constexpr float PURPLE_RATE_MAX = 0.22f;    // 〃(一番むずかしい時)
     static constexpr float SPAWN_INTERVAL_MIN = 1.0f;  // 補充する間隔(最初)
     static constexpr float SPAWN_INTERVAL_MAX = 0.4f;  // 補充する間隔(一番むずかしい時)
     // 「神業」の時は、こちらを使う(凧が多く、補充も速い)

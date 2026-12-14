@@ -9,7 +9,12 @@ public:
     MainMap();
     ~MainMap();
 
+    // 読み込みは Start で行う(NewGO の直後に SetCollisionEnabled を呼べるように)
+    bool Start();
     void Update();
+    // 当たり判定を作るか(初期値 true)。タイトルの背景では歩かないので false にして軽くする
+    //  ※ NewGO の直後(Start の前)に呼ぶ
+    void SetCollisionEnabled(bool enabled) { m_isCollisionEnabled = enabled; }
     void Render(RenderContext& rc);
 
 private:
@@ -26,6 +31,8 @@ private:
     //  羽根・羽子板を置き場所に並べて1つにまとめたモデル(Game/MapGen/make_yatai_decor.py)
     //  台・おぼん・木箱・得点表は yatai.tkm の中(gen_stage.py)
     ModelRender m_decorRender;
+
+    bool m_isCollisionEnabled = true;
 
     // 広場の後ろの道の入口をふさぐ見えない壁(当たり判定だけ。描かない)
     ModelRender m_roadWallModel;

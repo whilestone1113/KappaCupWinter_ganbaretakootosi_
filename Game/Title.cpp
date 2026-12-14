@@ -1,6 +1,6 @@
 ﻿#include "stdafx.h"
 #include "Title.h"
-#include "Loading.h"
+#include "Loading.h"   // Loading / TitleLoading
 #include "Input.h"
 #include "GameSettings.h"
 #include "SettingsMenu.h"
@@ -90,6 +90,10 @@ namespace
     const float DIFFICULTY_X[] = { -400.0f, 0.0f, 400.0f };   // 文字の真ん中
     const wchar_t* GOD_LOCKED_TEXT = L"？？？";                // 「神業」がまだえらべない時
     const wchar_t* GOD_LOCK_HINT_TEXT = L"「難しい」で10000点以上とると解放";
+    // 鍵のマーク(SpriteGen/make_lock_icon.py で作る)。「？？？」の左に置く
+    const char* LOCK_ICON_TEXTURE = "Assets/sprite/icon_lock.DDS";
+    const float LOCK_ICON_SIZE = 58.0f;
+    const float LOCK_ICON_GAP = 14.0f;           // 「？？？」とのすき間
     const float DIFFICULTY_Y = -30.0f;           // 難易度の文字の真ん中の高さ
     const float SELECTED_SCALE = 1.6f;           // えらんでいる方の大きさ
     const float UNSELECTED_SCALE = 1.15f;        // えらんでいない方の大きさ
@@ -164,23 +168,46 @@ namespace
 
 bool Title::Start()
 {
-    // 効果音の登録と設定の読み込みは、最初の1回だけ行う
-    static bool s_soundRegistered = false;
-    if (s_soundRegistered == false)
+    // 読み込みを1段ずつ進める(1フレームで全部すると、長く止まってしまうため)
+    switch (m_loadStep)
     {
-        g_soundEngine->ResistWaveFileBank(0, "Assets/sound_model/oto.wav");
-        g_soundEngine->ResistWaveFileBank(10, "Assets/tako_model/kami.wav");
-        // 20番: スタートの合図の鈴(Game/SoundGen/make_suzu.py で作った音)
-        g_soundEngine->ResistWaveFileBank(20, "Assets/sound_model/suzu.wav");
-        GameSettings::Load();
-        s_soundRegistered = true;
+    case 0:
+    {
+        // 効果音の登録と設定の読み込みは、最初の1回だけ行う
+        static bool s_soundRegistered = false;
+        if (s_soundRegistered == false)
+        {
+            g_soundEngine->ResistWaveFileBank(0, "Assets/sound_model/oto.wav");
+            g_soundEngine->ResistWaveFileBank(10, "Assets/tako_model/kami.wav");
+            // 20番: スタートの合図の鈴(Game/SoundGen/make_suzu.py で作った音)
+            g_soundEngine->ResistWaveFileBank(20, "Assets/sound_model/suzu.wav");
+            GameSettings::Load();
+            s_soundRegistered = true;
+        }
+        // 設定画面を先に作っておく(かくしたまま。開く時に処理落ちしないように)
+        SettingsMenu::Prepare();
+        break;
     }
-    // 設定画面を先に作っておく(かくしたまま。開く時に処理落ちしないように)
-    SettingsMenu::Prepare();
+    case 1:
+        // ゲームと同じマップ(崖・屋台・雲)。名前はゲームのマップ("mainMap")と分けておく
+        //  タイトルでは歩かないので、当たり判定は作らない(読み込みを軽くする)
+        m_map = NewGO<MainMap>(0, "titleMap");
+        m_map->SetCollisionEnabled(false);
+        break;
+    case 2:
+        // ---- 背景の 3D(空と、上がっていく凧) ----
+        InitScene();
+        break;
+    default:
+        InitUi();
+        break;
+    }
+    m_loadStep++;
+    return IsLoaded();
+}
 
-    // ---- 背景の 3D(崖と、上がっていく凧) ----
-    InitScene();
-
+void Title::InitUi()
+{
     // ---- ゲーム名 ----
     SetCenter(m_subTitleFont, SUB_TITLE_TEXT, SUB_TITLE_X, SUB_TITLE_Y, SUB_TITLE_SCALE, INK_COLOR);
     SetCenter(m_titleFont, TITLE_TEXT, 0.0f, TITLE_Y, TITLE_SCALE, INK_COLOR);
@@ -241,6 +268,15 @@ bool Title::Start()
 
     // 「神業」の解放のしかた(えらべない時だけ出す。「？？？」の下)
     SetCenter(m_godLockFont, GOD_LOCK_HINT_TEXT, DIFFICULTY_X[GameSettings::enDifficultyGod], DIFFICULTY_Y - 52.0f, 0.55f, GUIDE_COLOR);
+    // 鍵のマーク(えらべない時だけ出す。「？？？」の左)
+    {
+        const float textHalf = EstimateWidth(GOD_LOCKED_TEXT) * UNSELECTED_SCALE * 0.5f;
+        const float x = DIFFICULTY_X[GameSettings::enDifficultyGod] - textHalf - LOCK_ICON_GAP - LOCK_ICON_SIZE * 0.5f;
+        m_godLockIcon.Init(LOCK_ICON_TEXTURE, LOCK_ICON_SIZE, LOCK_ICON_SIZE);
+        m_godLockIcon.SetPivot(Vector2(0.5f, 0.5f));
+        m_godLockIcon.SetPosition(Vector3(x, DIFFICULTY_Y, 0.0f));
+        m_godLockIcon.Update();
+    }
 
     // 難易度えらび(前にえらんだ方を、最初からえらんでおく)
     ApplyDifficultyLook();
@@ -271,8 +307,6 @@ bool Title::Start()
     SetCenter(m_confirmGuideFont,
         L"えらぶ：A D / 十字キー　　決定：クリック・Enter / Aボタン　　もどる：Esc / Bボタン",
         0.0f, CONFIRM_Y - CONFIRM_H * 0.5f + 40.0f, 0.6f, GUIDE_COLOR);
-
-    return true;
 }
 
 Title::~Title()
@@ -282,8 +316,7 @@ Title::~Title()
 
 void Title::InitScene()
 {
-    // ゲームと同じマップ(崖・屋台・雲)。名前はゲームのマップ("mainMap")と分けておく
-    m_map = NewGO<MainMap>(0, "titleMap");
+    // (マップは Start の前の段で作っている)
 
     // 空
     m_sky = NewGO<SkyCube>(0, "titleSky");
@@ -396,6 +429,12 @@ void Title::Update()
 
     // 背景の凧とカメラ(設定画面を開いている間も動かす)
     UpdateScene();
+
+    // ロード画面(TitleLoading)が出ている間は、操作を受け付けない
+    if (FindGO<TitleLoading>(TitleLoading::NAME) != nullptr)
+    {
+        return;
+    }
 
     // 設定画面で神の羽子板を切りかえたら、表示を合わせる
     if (m_shownOneShotOn != GameSettings::IsOneShotOn())
@@ -549,6 +588,7 @@ void Title::ApplyConfirmLook()
 
 void Title::StartGame()
 {
+    // (ここから先は、Loading がロード画面を出して Game を作る)
     // ロード画面を出してから、インゲームへ(Gameはロード画面が作る)
     // 優先度を高くして、インゲームの文字より上に描く
     NewGO<Loading>(10, "loading");
@@ -740,6 +780,7 @@ void Title::Render(RenderContext& rc)
     }
     if (GameSettings::IsGodUnlocked() == false)
     {
+        m_godLockIcon.Draw(rc);
         m_godLockFont.Draw(rc);
     }
     m_difficultyInfoFont.Draw(rc);

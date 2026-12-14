@@ -15,10 +15,11 @@ public:
         enTank,     // タンク(HP3、HPバー付き)
         enSpecial,  // 能力付与(倒すとフラグが立つ)
         enBoss,     // ボス(最後に1体だけ出てくる。HPが多く、逃げない)
+        enPurple,   // ペナルティタイプ(紫の凧。「神業」だけ。当てると減点、逃げきると得点がもらえる)
         enTypeNum   // 種類の数(配列の大きさに使う)
     };
 
-    // ふつうの凧の種類の数(ボスは入らない)
+    // ふつうの凧の種類の数(ボスと紫の凧は入らない)
     static constexpr int NORMAL_TYPE_NUM = 4;
 
     Enemy();
@@ -87,8 +88,20 @@ public:
     // 種類ごとの撃破数
     static int GetDefeatedCount(EnemyType type) { return s_defeatedCountByType[type]; }
 
-    // 合計ポイント
+    // 合計ポイント(減点のあと。0より下にはならない)
     static int GetScore() { return s_score; }
+
+    // ---- 減点・おまけ ----
+    //  ・ふつうの凧を逃す(上に逃げきられる)と ESCAPE_PENALTY 点へる
+    //  ・紫の凧に当てると PURPLE_PENALTY 点へる。紫の凧が逃げきると PURPLE_ESCAPE_BONUS 点もらえる
+    static int GetEscapedCount() { return s_escapedCount; }          // 逃した凧の数(紫の凧とボスの護衛は入らない)
+    static int GetPurpleEscapedCount() { return s_purpleEscapedCount; } // 逃げきった紫の凧の数
+    static int GetEscapePenaltyTotal() { return s_escapePenaltyTotal; } // 凧を逃して、本当にへった点(0より下にならなかった分)
+    static int GetPurplePenaltyTotal() { return s_purplePenaltyTotal; } // 紫の凧に当てて、本当にへった点
+    static int GetBonusTotal() { return s_bonusTotal; }              // 紫の凧を見逃してもらった点の合計
+    static int GetEscapePenalty();
+    static int GetPurpleEscapeBonus();
+    bool IsPurple() const { return m_type == enPurple; }
 
     // 倒した時のポイントと、種類の名前
     static int GetPoint(EnemyType type);
@@ -103,7 +116,7 @@ public:
     // ---- ボスの護衛(ボスの前に出て、邪魔をする凧) ----
     //  Activate の後に SetGuard(true) にする。護衛の間は逃げない
     //  StopGuard() で護衛をやめると、もう浮かぶ時間が過ぎているので、すぐ上に逃げていく
-    void SetGuard(bool isGuard) { m_isGuard = isGuard; }
+    void SetGuard(bool isGuard) { m_isGuard = isGuard; if (isGuard) { m_wasGuard = true; } }
     void StopGuard() { m_isGuard = false; }
     bool IsGuard() const { return m_isGuard; }
 
@@ -130,6 +143,8 @@ private:
 
     void Move();               // 生きている間の動き
     void Fall(float deltaTime); // 落下
+    void OnEscaped();           // 上に逃げきった時(減点・おまけ)
+    static void AddScore(int point); // 点を足す(マイナスもある。0より下にはしない)
   
 
 private:
@@ -143,6 +158,7 @@ private:
     EnemyState m_state = enAlive;
     bool       m_isActive = false;   // 出ているか(falseの間は動かず、表示もしない)
     bool       m_isGuard = false;    // ボスの護衛か
+    bool       m_wasGuard = false;   // 今回、護衛をしていたか(護衛をやめて逃げても減点しない)
     float      m_scale = 1.0f;
 
     Vector3 m_position;
@@ -182,6 +198,11 @@ private:
     static int s_defeatedCount;
     static int s_defeatedCountByType[enTypeNum];   // 種類ごとの撃破数
     static int s_score;                            // 合計ポイント
+    static int s_escapedCount;                     // 逃した凧の数
+    static int s_purpleEscapedCount;               // 逃げきった紫の凧の数
+    static int s_escapePenaltyTotal;               // 凧を逃して、へった点の合計
+    static int s_purplePenaltyTotal;               // 紫の凧に当てて、へった点の合計
+    static int s_bonusTotal;                       // 紫の凧を見逃してもらった点の合計
 
     static float s_difficulty;    // 難易度(0.0〜1.0)
     static bool  s_bossDefeated;  // ボスを倒したか

@@ -165,7 +165,8 @@ private:
 	SpriteRender m_moveIcon;       // 移動のヒント(走る人の絵 +「移動」「WASD・左スティック」)。左下
 	FontRender m_scoreFont;        // ポイント表示
 	FontRender m_scorePopupFont;   // 倒した時の「+150」
-	int   m_lastScore = 0;         // 前のフレームのポイント(増えたらポップアップを出す)
+	int   m_lastScore = 0;         // 前のフレームのポイント(変わったらポップアップを出す)
+	bool  m_isScorePopupMinus = false; // ポップアップが減点か(減点は赤い「-30」)
 	float m_scorePopupTimer = 0.0f;
 	static constexpr float SCORE_POPUP_TIME = 1.0f;   // 「+150」を出しておく時間(秒)
 	void UpdateScore();

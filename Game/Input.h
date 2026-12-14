@@ -39,6 +39,7 @@ namespace GameInput
     // ---- 設定画面などのメニュー用 ----
     bool IsEscTrigger();         // Esc
     bool IsMenuDecideTrigger();  // エンター / スペース
+    bool IsSkipTrigger();        // Tab(店主との会話をとばす)
     bool IsMenuUpPress();        // ↑ / W
     bool IsMenuDownPress();      // ↓ / S
     bool IsMenuLeftPress();      // ← / A

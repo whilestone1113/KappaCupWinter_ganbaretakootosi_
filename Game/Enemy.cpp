@@ -9,6 +9,11 @@ bool Enemy::s_abilityFlag = false;
 int Enemy::s_defeatedCount = 0;
 int Enemy::s_defeatedCountByType[Enemy::enTypeNum] = {};
 int Enemy::s_score = 0;
+int Enemy::s_escapedCount = 0;
+int Enemy::s_purpleEscapedCount = 0;
+int Enemy::s_escapePenaltyTotal = 0;
+int Enemy::s_purplePenaltyTotal = 0;
+int Enemy::s_bonusTotal = 0;
 float Enemy::s_difficulty = 0.0f;
 bool Enemy::s_bossDefeated = false;
 
@@ -43,6 +48,54 @@ namespace
     const int POINT_SPEED = 150;
     const int POINT_TANK = 200;
     const int POINT_SPECIAL = 100;   // 能力付与(倒すと連射・散弾・即着弾のどれかがもらえるので、ポイントは少なめ)
+
+    // ---- 減点・おまけ ----
+    //  ★変えたら SpriteGen/make_loading.py(ロード画面)と MapGen/gen_stage.py(屋台の得点表)も合わせる
+    const int ESCAPE_PENALTY = 30;        // ふつうの凧を逃した時に、へる点
+    const int PURPLE_PENALTY = 300;       // 紫の凧に当てた時に、へる点
+    const int PURPLE_ESCAPE_BONUS = 100;  // 紫の凧が逃げきった時に、もらえる点
+
+    // ---- 紫の凧(「神業」だけ) ----
+    //  能力付与の凧と同じ形で、色だけ紫(SpriteGen/make_purple_kite.py で作る)
+    const char* PURPLE_MODEL_PATH = "Assets/tako_model/purple.tkm";
+}
+
+int Enemy::GetEscapePenalty() { return ESCAPE_PENALTY; }
+int Enemy::GetPurpleEscapeBonus() { return PURPLE_ESCAPE_BONUS; }
+
+void Enemy::AddScore(int point)
+{
+    s_score += point;
+    if (s_score < 0)
+    {
+        s_score = 0;
+    }
+}
+
+void Enemy::OnEscaped()
+{
+    // 試し打ちの間は、点を変えない(試し打ちの記録は、本番の前に消える)
+    if (GameSettings::IsPractice())
+    {
+        return;
+    }
+    if (m_type == enPurple)
+    {
+        // 紫の凧は、見逃せば得点がもらえる
+        s_purpleEscapedCount++;
+        s_bonusTotal += PURPLE_ESCAPE_BONUS;
+        AddScore(PURPLE_ESCAPE_BONUS);
+        return;
+    }
+    // ボスと、ボスの護衛だった凧(ボスを倒したあとに逃げる)は減点しない
+    if (IsBoss() || m_wasGuard)
+    {
+        return;
+    }
+    s_escapedCount++;
+    const int before = s_score;
+    AddScore(-ESCAPE_PENALTY);
+    s_escapePenaltyTotal += before - s_score;
 }
 
 int Enemy::GetPoint(EnemyType type)
@@ -54,6 +107,7 @@ int Enemy::GetPoint(EnemyType type)
     case enTank:    return POINT_TANK;
     case enSpecial: return POINT_SPECIAL;
     case enBoss:    return POINT_BOSS;
+    case enPurple:  return -PURPLE_PENALTY;
     default:        return 0;
     }
 }
@@ -67,6 +121,7 @@ const wchar_t* Enemy::GetTypeName(EnemyType type)
     case enTank:    return L"タンク";
     case enSpecial: return L"能力付与";
     case enBoss:    return L"ボス";
+    case enPurple:  return L"ペナルティ";
     default:        return L"";
     }
 }
@@ -128,6 +183,14 @@ void Enemy::SetEnemyType(EnemyType type)
         scale = BOSS_SCALE;
         m_riseSpeed = BOSS_RISE_SPEED;
         break;
+    case enPurple:
+        m_hp = 1;
+        m_hitRadius = 180.0f;
+        scale = 1.2f;
+        m_riseSpeed = 170.0f;
+        break;
+    default:
+        break;
     }
     // 「神業」では、タンクとボスがかたくなる
     if (GameSettings::IsGod())
@@ -157,6 +220,8 @@ bool Enemy::Start()
     case enTank:    m_modelRender.Init("Assets/tako_model/tank.tkm");  break;
     case enSpecial: m_modelRender.Init("Assets/tako_model/gold.tkm");  break;
     case enBoss:    m_modelRender.Init(GameSettings::IsGod() ? GOD_BOSS_MODEL_PATH : BOSS_MODEL_PATH); break;
+    case enPurple:  m_modelRender.Init(PURPLE_MODEL_PATH); break;
+    default: break;
     }
     m_modelRender.SetScale(Vector3(m_scale, m_scale, m_scale));
     m_modelRender.SetPosition(m_position);
@@ -178,6 +243,7 @@ void Enemy::Activate(const Vector3& position, float riseTargetY, const Vector3& 
     // 状態を最初に戻す
     m_isActive = true;
     m_isGuard = false;   // 護衛にする時は、この後で SetGuard(true)
+    m_wasGuard = false;
     m_state = enAlive;
     m_phase = enRising;
     m_hp = m_maxHp;
@@ -235,13 +301,22 @@ void Enemy::Damage(int damage)
         m_hp = 0;
         m_state = enFalling;
 
+        // 種類ごとの数
+        s_defeatedCountByType[m_type]++;
 
+        if (m_type == enPurple)
+        {
+            // 紫の凧に当ててしまった: 減点(撃破数には入れない)
+            const int before = s_score;
+            AddScore(GetPoint(m_type));
+            s_purplePenaltyTotal += before - s_score;
+            return;
+        }
 
         s_defeatedCount++;//撃破数を＋する
 
-        // 種類ごとの数と、ポイントを足す
-        s_defeatedCountByType[m_type]++;
-        s_score += GetPoint(m_type);
+        // ポイントを足す
+        AddScore(GetPoint(m_type));
 
         // 能力付与タイプを倒したらフラグを立てる
         if (m_type == enSpecial)
@@ -297,6 +372,7 @@ void Enemy::Update()
             m_basePosition.y += ESCAPE_SPEED * m_kiteSpeedRate * deltaTime;
             if (m_basePosition.y >= ESCAPE_Y)
             {
+                OnEscaped();   // 逃げきった(ふつうの凧は減点、紫の凧はおまけ)
                 Deactivate();
                 return;
             }
@@ -377,6 +453,19 @@ void Enemy::Move()
     case enSpecial:
         // 上下にふわふわ(回転はやめた)
         m_position.y += sinf(t * 2.0f) * 40.0f;
+        break;
+
+    case enPurple:
+    {
+        // ゆっくり左右にただよって、ほかの凧の前を横切る(じゃまをする)
+        Vector3 side(0.0f, 0.0f, 1.0f);
+        m_rotation.Apply(side);
+        m_position += side * (sinf(t * 0.35f) * 350.0f);
+        m_position.y += sinf(t * 1.6f) * 35.0f;
+        break;
+    }
+
+    default:
         break;
     }
 
@@ -541,6 +630,11 @@ void Enemy::ResetDefeatedCount()
 {
     s_defeatedCount = 0;
     s_score = 0;
+    s_escapedCount = 0;
+    s_purpleEscapedCount = 0;
+    s_escapePenaltyTotal = 0;
+    s_purplePenaltyTotal = 0;
+    s_bonusTotal = 0;
     s_bossDefeated = false;
     s_difficulty = 0.0f;
     for (int& count : s_defeatedCountByType)

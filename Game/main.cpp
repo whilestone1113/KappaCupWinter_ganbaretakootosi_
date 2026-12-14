@@ -6,6 +6,7 @@
 
 #include "Game.h"
 #include "Title.h"
+#include "Loading.h"
 #include "Input.h"
 
 
@@ -30,13 +31,17 @@ void ReportLiveObjects()
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nCmdShow)
 {
 	//ゲームの初期化。
+	// 読み込みで少し長く止まった時に、Windows が画面を白くして「応答なし」にしないようにする
+	//  (白くなって「応答していません」が出ると、落ちたように見えるため。読み込みが終われば、ふつうに動く)
+	DisableProcessWindowsGhosting();
 	InitGame(hInstance, hPrevInstance, lpCmdLine, nCmdShow, TEXT("Game"));
 	//////////////////////////////////////
 	// ここから初期化を行うコードを記述する。
 	//////////////////////////////////////
 
 	//Gameクラスのオブジェクトを作成。
-	NewGO<Title>(0, "title");
+	// ロード画面を出してから、タイトルを作る(最初の読み込みで画面が止まって見えないように)
+	NewGO<TitleLoading>(10, TitleLoading::NAME);
 
 	//////////////////////////////////////
 	// 初期化を行うコードを書くのはここまで！！！

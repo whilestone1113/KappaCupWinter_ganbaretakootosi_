@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 仮ステージ生成スクリプト（3ds Max なしで tkm を作る）
 
@@ -8,6 +8,7 @@
   stage.tkm  … 崖上の広場 + 崖 + 谷 + 周りを囲む山
   yatai.tkm  … 屋台3軒（真ん中がプレイヤーの「凧落とし」屋）
                + 広場の後ろの道の飾り(鳥居・提灯)
+               + 広場の飾り(門松・縁台と野点傘・幟)
   road_wall.tkm … 道の入口の見えない壁(当たり判定だけに使う。描かない)
   st_*.dds   … 上で使うテクスチャ（看板・紅白幕・提灯など）
 
@@ -153,6 +154,26 @@ def make_textures():
         d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], 128 - (bb[3] - bb[1]) / 2 - bb[1]), "祭", font=f, fill=(20, 15, 15))
     save_dds(im, "st_chochin.dds")
 
+    # 松の葉(こい緑 + ざらざら)
+    a = np.random.default_rng(5).normal(0, 9, (128, 128))   # (rng は使わない。ほかの絵の模様が変わらないように)
+    im = Image.fromarray(np.stack([np.clip(34 + a, 0, 255), np.clip(82 + a * 1.2, 0, 255),
+                                   np.clip(52 + a, 0, 255)], -1).astype(np.uint8), "RGB")
+    save_dds(im, "st_pine.dds")
+    # 竹(緑 + ふし)
+    im = Image.new("RGB", (64, 256), (96, 150, 68))
+    d = ImageDraw.Draw(im)
+    for x in range(0, 64, 8):
+        d.line([x, 0, x, 255], fill=(108, 164, 78), width=2)
+    for y in (60, 180):
+        d.rectangle([0, y, 63, y + 5], fill=(70, 112, 48))
+    save_dds(im, "st_take.dds")
+    # 幟(白地に朱色のふち。文字はなし)
+    im = Image.new("RGB", (128, 512), (246, 240, 228))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 127, 511], outline=(200, 40, 35), width=10)
+    d.rectangle([0, 0, 127, 46], fill=(200, 40, 35))
+    save_dds(im, "st_nobori.dds")
+
     # 雪
     a = 235 + rng.integers(-12, 12, (256, 256))
     a = np.clip(a, 0, 255).astype(np.uint8)
@@ -193,6 +214,7 @@ SCOREBOARD_ROWS = [      # (凧の種類, ポイント, ロード画面の凧の
     ("スピード", 150, (1008, 390, 1398, 780)),
     ("タンク", 200, (1722, 390, 2112, 780)),
     ("能力付与", 100, (2433, 390, 2823, 780)),
+    ("ペナルティ", -300, (2433, 390, 2823, 780)),   # 紫の凧。「神業」だけ。当てると減点(絵は能力付与の凧を紫にする)
     ("？？？", 3000, (3060, 384, 3630, 992)),    # ボス。正体はひみつにして、絵もシルエット(影)だけ見せる
 ]
 BOSS_ROW = len(SCOREBOARD_ROWS) - 1           # ボスの行(いちばん下)
@@ -202,7 +224,8 @@ BOSS_BADGE = (3045, 360, 3150, 470)           # ボスのカードの「伍」�
 BOSS_CORNER = (3086, 421)                     # ボスの凧の左上の角(札の下にかくれている所)
 BOSS_CENTER = (3349, 698)                     # ボスの凧のまん中(バツの線が交わる所)
 BOSS_TOP_SLOPE = -0.0456                      # ボスの凧の上の辺のかたむき(右へ1進むと何下がるか)
-SCOREBOARD_ICON = 56                          # 得点表の凧のアイコンの大きさ(px)
+SCOREBOARD_ICON = 48                          # 得点表の凧のアイコンの大きさ(px)
+PURPLE_ROW = 4                                # ペナルティタイプ(紫の凧)の行(当てると減点)
 
 
 def kite_icon(src, box, size):
@@ -254,6 +277,10 @@ def kite_icon(src, box, size):
 
 def make_scoreboard_texture():
     """得点表(和紙に筆文字。上に赤い「得点表」、下に凧の種類とポイント)"""
+    import sys
+    sys.path.insert(0, os.path.join(HERE, "..", "SpriteGen"))
+    global purple_kite
+    import make_purple_kite as purple_kite   # 紫の凧の色(ゲームの凧と同じにする)
     size = 512
     rng = np.random.default_rng(7)
     # 和紙(少しざらざら)
@@ -265,17 +292,17 @@ def make_scoreboard_texture():
     red = (185, 25, 25)
 
     # 見出し「得点表」
-    f = font(96)
+    f = font(88)
     t = "得点表"
     bb = d.textbbox((0, 0), t, font=f)
     d.text(((size - (bb[2] - bb[0])) / 2 - bb[0], 34 - bb[1]), t, font=f, fill=red)
     # 見出しの下の赤い二重線
-    d.rectangle([40, 150, size - 41, 155], fill=red)
-    d.rectangle([40, 162, size - 41, 164], fill=red)
+    d.rectangle([40, 140, size - 41, 145], fill=red)
+    d.rectangle([40, 152, size - 41, 154], fill=red)
 
     # 凧の絵のアイコン(左) + 種類(左そろえ)と、ポイント(右そろえ)
-    f = font(50)
-    top, step = 186, 64
+    f = font(44)
+    top, step = 172, 54
     src = Image.open(LOADING_IMAGE).convert("RGBA")
     name_x = 40 + SCOREBOARD_ICON + 12        # 名前の左はし(アイコンの右)
     for i, (name, pt, box) in enumerate(SCOREBOARD_ROWS):
@@ -284,6 +311,9 @@ def make_scoreboard_texture():
         # アイコンは、文字の高さのまん中にそろえる
         cy = y + (bb[3] - bb[1]) / 2
         ic = kite_icon(src, box, SCOREBOARD_ICON)
+        if i == PURPLE_ROW:
+            # 紫の凧(能力付与の凧の絵を、ゲームの凧と同じ紫にする)
+            ic = purple_kite.to_purple(ic, sat_rate=1.6, value_rate=0.9)
         if i == BOSS_ROW:
             # ボスはシルエットだけ(形はわかるが、色や顔はかくす)
             sil = np.asarray(ic).copy()
@@ -293,10 +323,17 @@ def make_scoreboard_texture():
         base.alpha_composite(ic, (40, int(cy - SCOREBOARD_ICON / 2)))
         im.paste(base.convert("RGB"))
         d = ImageDraw.Draw(im)
-        d.text((name_x - bb[0], y - bb[1]), name, font=f, fill=ink)
-        s = f"{pt}点"
-        bb = d.textbbox((0, 0), s, font=f)
-        d.text((size - 48 - (bb[2] - bb[0]) - bb[0], y - bb[1]), s, font=f, fill=red if i == BOSS_ROW else ink)
+        s = f"{pt}点" if pt >= 0 else f"-{-pt}点"
+        pbb = d.textbbox((0, 0), s, font=f)
+        # 名前が長くて点数にくっつく時は、名前の文字を小さくする(高さは下でそろえる)
+        room = (size - 48 - (pbb[2] - pbb[0])) - name_x - 14
+        nf = f
+        while d.textlength(name, font=nf) > room and nf.size > 24:
+            nf = font(nf.size - 2)
+        nbb = d.textbbox((0, 0), name, font=nf)
+        d.text((name_x - nbb[0], y + (bb[3] - bb[1]) - nbb[3]), name, font=nf, fill=ink)
+        bb = pbb
+        d.text((size - 48 - (bb[2] - bb[0]) - bb[0], y - bb[1]), s, font=f, fill=red if i in (BOSS_ROW, PURPLE_ROW) else ink)
         # 行の間の点線
         if i < len(SCOREBOARD_ROWS) - 1:
             for x in range(48, size - 48, 14):
@@ -464,6 +501,34 @@ def build_stage():
             grass_idx[k] = mesh.add_vert((X[i, j], H[i, j], Z[i, j]), (X[i, j] / UVS, Z[i, j] / UVS))
         return grass_idx[k]
 
+    # 同じ素材・同じ貼り方の三角形どうしは、頂点を共有する
+    #  (エンジンは、共有している頂点の法線を平均するので、なめらかに見える。
+    #   前は三角形ごとに頂点を分けて「スムーズシェーディング」で平均させていたが、
+    #   12万頂点を読み込み時に探すので、とても重かった(Debug で 30秒以上止まっていた))
+    #  貼り方(どの向きから絵を投影するか)は、頂点のところの坂の向きで決める
+    #  (三角形ごとに決めると、同じ頂点が分かれて、山に筋が見えるため)
+    shared_idx = {}
+    GX, GZ = np.gradient(H, xs, zs)
+    vert_axis = np.argmax(np.abs(np.stack([-GX, np.ones_like(H), -GZ], -1)), axis=-1)
+
+    def shared_vert(k, mat, ax=None):
+        key = (k, mat)
+        if key not in shared_idx:
+            i, j = k
+            p = (X[i, j], H[i, j], Z[i, j])
+            if ax is None:
+                ax = int(vert_axis[i, j])
+            if ax == 3:
+                uv = (p[2] / UVS, p[0] / UVS)        # 道
+            elif ax == 0:
+                uv = (p[2] / UVS, -p[1] / UVS)
+            elif ax == 2:
+                uv = (p[0] / UVS, -p[1] / UVS)
+            else:
+                uv = (p[0] / UVS, p[2] / UVS)
+            shared_idx[key] = mesh.add_vert(p, uv)
+        return shared_idx[key]
+
     def tri(ia, ib, ic):
         P = [np.array((X[i, j], H[i, j], Z[i, j])) for (i, j) in (ia, ib, ic)]
         n = np.cross(P[1] - P[0], P[2] - P[0])
@@ -473,26 +538,15 @@ def build_stage():
         cx_ = (P[0][0] + P[1][0] + P[2][0]) / 3
         cz_ = (P[0][2] + P[1][2] + P[2][2]) / 3
         if n[1] > 0.8 and road_cut(cx_, cz_) > 0.95:
-            ids = [mesh.add_vert(tuple(p), (p[2] / UVS, p[0] / UVS)) for p in P]
-            mesh.add_tri(ROAD, *ids)
+            mesh.add_tri(ROAD, *[shared_vert(k, ROAD, 3) for k in (ia, ib, ic)])
             return
         # 草はゆるい地面だけ(急な斜面まで草にすると、崖に緑の帯が出て浮くので岩にする)
         if n[1] > GRASS_MIN_NY and avg_y < GRASS_MAX_Y:
             mesh.add_tri(GRASS, grass_vert(*ia), grass_vert(*ib), grass_vert(*ic))
             return
         mat = SNOW if (avg_y >= SNOW_Y and n[1] > 0.35) else ROCK
-        # 急な面は、向きに合わせて貼り方を変える(縦に伸びないように)
-        ax = np.argmax(np.abs(n))
-        ids = []
-        for p in P:
-            if ax == 0:
-                uv = (p[2] / UVS, -p[1] / UVS)
-            elif ax == 2:
-                uv = (p[0] / UVS, -p[1] / UVS)
-            else:
-                uv = (p[0] / UVS, p[2] / UVS)
-            ids.append(mesh.add_vert(tuple(p), uv))
-        mesh.add_tri(mat, *ids)
+        # 急な面は、向きに合わせて貼り方を変える(縦に伸びないように。向きは頂点ごとに決める)
+        mesh.add_tri(mat, *[shared_vert(k, mat) for k in (ia, ib, ic)])
 
     for i in range(nx - 1):
         for j in range(nz - 1):
@@ -589,7 +643,8 @@ def build_yatai():
     mats = ["wood.dds", "st_kohaku.dds", "st_noren.dds", "st_chochin.dds",
             "st_stripe_red.dds", "st_stripe_blue.dds", "st_stripe_orange.dds",
             "st_sign_tako.dds", "st_sign_yaki.dds", "st_sign_wata.dds",
-            "st_shu.dds", "st_sumi.dds", "st_scoreboard.dds"]
+            "st_shu.dds", "st_sumi.dds", "st_scoreboard.dds",
+            "st_pine.dds", "st_take.dds", "st_nobori.dds"]
     WOOD, KOHAKU, NOREN, CHOCHIN, S_RED, S_BLUE, S_ORANGE, G_TAKO, G_YAKI, G_WATA = range(10)
     SHU = mats.index("st_shu.dds")
     SCORE = mats.index("st_scoreboard.dds")
@@ -666,7 +721,7 @@ def build_yatai():
     spare_hane_stock(mesh, WOOD)
 
     road_props(mesh, WOOD, CHOCHIN, mats.index("st_shu.dds"), mats.index("st_sumi.dds"))
-    mountain_lanterns(mesh, WOOD, CHOCHIN)
+    plaza_props(mesh, mats)
     return mesh
 
 
@@ -746,58 +801,119 @@ def road_props(mesh, WOOD, CHOCHIN, SHU, SUMI):
         x += 420.0
 
 
-# 背景の山(谷の向こう)の提灯
-#  谷のまん中(BASIN_CENTER)から見て、この向き(度。180 = -X = 谷の正面奥)に、
-#  山のふもとから上へ、くねくねと提灯の列をのぼらせる。
-#  遠くからでも見えるように、屋台の提灯より大きく作る。
-MOUNTAIN_LANTERN_PATHS = [110.0, 140.0, 165.0, 195.0, 222.0, 250.0]
-MOUNTAIN_LANTERN_D = (BASIN_FLOOR_R + 300.0, MOUNTAIN_R - 700.0)   # 谷のまん中からのきょり(始め, 終わり)
-MOUNTAIN_LANTERN_STEP = 260.0    # 提灯の間かく(山の上を進むきょり)
-MOUNTAIN_LANTERN_R = 55.0        # 提灯の半径
-MOUNTAIN_LANTERN_H = 135.0       # 提灯の高さ
+# ---------------------------------------------------------------------------
+# 広場の飾り(門松・縁台と野点傘・幟)
+#  (前は背景の山に提灯の列を立てていたが、不自然なのでやめた)
+#  ・広場の飾りは yatai.tkm に入れる(当たり判定あり。描く回数を増やさないよう1つのモデルにまとめる)
+#  ★置き場所は、プレイヤーの通り道(広場のまん中・屋台の前・崖の前)をふさがないようにする
+# ---------------------------------------------------------------------------
+KADOMATSU = [(430.0, 725.0), (950.0, 725.0)]          # 門松(屋台の前の左右)
+BENCHES = [(210.0, 780.0, 0.0), (1110.0, 820.0, 0.4)]  # 縁台と野点傘 (x, z, 向き(ラジアン))
+NOBORI = [   # 幟 (x, z, 向く方向x, 向く方向z)
+    (250.0, -880.0, 0.0, 1.0), (650.0, -880.0, 0.0, 1.0), (1050.0, -880.0, 0.0, 1.0), (1340.0, -330.0, -1.0, 0.0), (1340.0, 330.0, -1.0, 0.0),
+]
 
 
-def mountain_lanterns(mesh, WOOD, CHOCHIN):
-    """背景の山に、ふもとから上へ続く提灯の列を立てる"""
-    cx, cz = BASIN_CENTER
-    r, h = MOUNTAIN_LANTERN_R, MOUNTAIN_LANTERN_H
-    post_h = h + 260.0
-    count = 0
-    for k, deg in enumerate(MOUNTAIN_LANTERN_PATHS):
-        d = MOUNTAIN_LANTERN_D[0]
-        while d < MOUNTAIN_LANTERN_D[1]:
-            # 山道っぽく、左右にくねらせる
-            a = math.radians(deg + 7.0 * math.sin(d / 700.0 + k * 1.9))
-            x = cx + math.cos(a) * d
-            z = cz + math.sin(a) * d / 0.9
-            y = float(height(np.array(x), np.array(z)))
-            # 坂の下(谷のまん中)の向き。うでと提灯はこっちに出す(山にめりこまないように)
-            dx, dz = cx - x, cz - z
-            L = math.hypot(dx, dz)
-            dx, dz = dx / L, dz / L
-            # 柱(ななめの地面にうまらないよう、少し下から立てる)
-            box(mesh, WOOD, (x - 9, y - 60, z - 9), (x + 9, y + post_h, z + 9), tile=60)
-            # うで(柱の上から、坂の下へ)
-            arm = 75.0
-            ax, az = x + dx * arm, z + dz * arm
-            arm_y = y + post_h - 8
-            obox(mesh, WOOD, ((x + ax) / 2, arm_y, (z + az) / 2),
-                 ((dx, 0, dz), (0, 1, 0), (-dz, 0, dx)), (arm / 2, 5, 5), tile=60)
-            # 提灯(うでの先からつるす。ひもの上の端 = うで)
-            lantern(mesh, CHOCHIN, WOOD, (ax, arm_y - 30 - h / 2, az), r, h, seg=12)
-            count += 1
-            # 坂が急なほど、進むきょりをへらす(坂の上の間かくがそろうように)
-            y2 = float(height(np.array(cx + math.cos(a) * (d + 50)), np.array(cz + math.sin(a) * (d + 50) / 0.9)))
-            slope = abs(y2 - y) / 50.0
-            d += MOUNTAIN_LANTERN_STEP / math.sqrt(1.0 + slope * slope)
-    print("mountain lanterns", count)
+def tri_out(mesh, mat, p0, p1, p2, uv0, uv1, uv2, outward):
+    """三角形1つ。outward のほうが表になるよう、自動で向きを決める"""
+    n = np.cross(np.subtract(p1, p0), np.subtract(p2, p0))
+    if np.dot(n, outward) < 0:
+        p1, p2 = p2, p1
+        uv1, uv2 = uv2, uv1
+    a = mesh.add_vert(p0, uv0)
+    b = mesh.add_vert(p1, uv1)
+    c = mesh.add_vert(p2, uv2)
+    mesh.add_tri(mat, a, b, c)
+
+
+def frustum(mesh, mat, cx, cz, y0, r0, y1, r1, seg=8, cap_bottom=False, cap_top=False, phase=0.0):
+    """円すい台(r1 = 0 なら円すい)。cap_bottom / cap_top で底・上にふたをする"""
+    slope = (r0 - r1) / max(1e-3, (y1 - y0))
+    for k in range(seg):
+        a0 = phase + 2 * math.pi * k / seg
+        a1 = phase + 2 * math.pi * (k + 1) / seg
+        mid = (a0 + a1) / 2
+        out = (math.cos(mid), slope, math.sin(mid))
+        b0 = (cx + math.cos(a0) * r0, y0, cz + math.sin(a0) * r0)
+        b1 = (cx + math.cos(a1) * r0, y0, cz + math.sin(a1) * r0)
+        u0, u1 = k / seg, (k + 1) / seg
+        if r1 < 1e-3:
+            tri_out(mesh, mat, b0, b1, (cx, y1, cz), (u0, 1), (u1, 1), ((u0 + u1) / 2, 0), out)
+        else:
+            t0 = (cx + math.cos(a0) * r1, y1, cz + math.sin(a0) * r1)
+            t1 = (cx + math.cos(a1) * r1, y1, cz + math.sin(a1) * r1)
+            mesh.quad(mat, b0, b1, t1, t0, (u0, 1), (u1, 1), (u1, 0), (u0, 0), outward=out)
+            if cap_top:
+                tri_out(mesh, mat, (cx, y1, cz), t0, t1, (0.5, 0.5), (0, 0), (1, 0), (0, 1, 0))
+        if cap_bottom:
+            tri_out(mesh, mat, (cx, y0, cz), b0, b1, (0.5, 0.5), (0, 0), (1, 0), (0, -1, 0))
+
+
+def kadomatsu(mesh, WOOD, TAKE, LEAF, x, z):
+    """門松(わらの台 + 竹3本 + 松)"""
+    frustum(mesh, WOOD, x, z, 0, 30, 48, 26, seg=10, cap_top=True)
+    for (dx, dz, h) in ((-6, -4, 150), (7, -3, 125), (0, 8, 100)):
+        frustum(mesh, TAKE, x + dx, z + dz, 40, 7, h, 7, seg=8, cap_top=True)
+    frustum(mesh, LEAF, x, z, 40, 38, 85, 10, seg=9, cap_bottom=True)
+
+
+def bench_with_parasol(mesh, WOOD, SHU, x, z, angle):
+    """縁台(赤い毛せん)と、野点傘"""
+    c, s_ = math.cos(angle), math.sin(angle)
+    ax, az = (c, 0, s_), (-s_, 0, c)
+    obox(mesh, SHU, (x, 40, z), (ax, (0, 1, 0), az), (95, 3, 32))             # 毛せんをしいた板
+    for lx in (-80, 80):
+        for lz in (-22, 22):
+            px, pz = x + c * lx - s_ * lz, z + s_ * lx + c * lz
+            box(mesh, WOOD, (px - 4, 0, pz - 4), (px + 4, 37, pz + 4), tile=40)
+    # 傘(縁台のうしろに立てる)
+    px, pz = x + s_ * 50, z - c * 50
+    box(mesh, WOOD, (px - 3, 0, pz - 3), (px + 3, 265, pz + 3), tile=60)
+    frustum(mesh, SHU, px, pz, 215, 150, 262, 6, seg=12, cap_bottom=True)
+    frustum(mesh, WOOD, px, pz, 262, 6, 272, 0, seg=6)
+
+
+def nobori(mats):
+    """幟(ローカル座標。絵は -X 側を向く)。merge_transform で置く"""
+    m = Mesh(mats)
+    WOOD = mats.index("wood.dds")
+    tex = mats.index("st_nobori.dds")
+    box(m, WOOD, (-3, 0, 36), (3, 360, 42), tile=60)                     # さお
+    box(m, WOOD, (-2, 340, -38), (2, 344, 42), tile=60)                  # 上の横木
+    box(m, WOOD, (-1, 100, -36), (1, 340, 36), face_mats={"-x": tex}, tile=None)   # 旗(うらは木の色)
+    return m
+
+
+def merge_transform(dst, src, angle, tx, tz):
+    """src を Y軸で angle 回して (tx, tz) に置き、dst に足す(左右反対にはならない)"""
+    c, s_ = math.cos(angle), math.sin(angle)
+    base = len(dst.verts)
+    for (gx, gy, gz, u, v) in src.verts:
+        dst.verts.append((tx + gx * c + gz * s_, gy, tz - gx * s_ + gz * c, u, v))
+    for m, tl in enumerate(src.tris):
+        for (a, b, c3) in tl:
+            dst.tris[m].append((a + base, b + base, c3 + base))
+
+
+def plaza_props(mesh, mats):
+    WOOD = mats.index("wood.dds")
+    LEAF = mats.index("st_pine.dds")
+    TAKE = mats.index("st_take.dds")
+    SHU = mats.index("st_shu.dds")
+    for (x, z) in KADOMATSU:
+        kadomatsu(mesh, WOOD, TAKE, LEAF, x, z)
+    for (x, z, a) in BENCHES:
+        bench_with_parasol(mesh, WOOD, SHU, x, z, a)
+    for (x, z, dx, dz) in NOBORI:
+        merge_transform(mesh, nobori(mats), math.atan2(dz, -dx), x, z)
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     make_textures()
     stage = build_stage()
-    write_tkm(os.path.join(OUT, "stage.tkm"), [stage], flat=False)
+    # flat=True: エンジンの重い「位置が同じ頂点の法線の平均」をしない(頂点の共有で、なめらかにしてある)
+    write_tkm(os.path.join(OUT, "stage.tkm"), [stage], flat=True)
     yatai = build_yatai()
     write_tkm(os.path.join(OUT, "yatai.tkm"), [yatai], flat=True)
     write_tkm(os.path.join(OUT, "road_wall.tkm"), [build_road_wall()], flat=True)

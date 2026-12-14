@@ -39,9 +39,18 @@ namespace
         L"金色の凧を落とすと、しばらく\n連射・散弾・即着弾のどれかが使えるぞ。",
         L"何枚も落とせば、力が重なるぞ。\n連射で散弾なんてのも、夢じゃない！",
         L"時間は3分。最後には大きな凧も出てくるから、\n気をつけな！",
+        L"凧を上まで逃がしちまうと、\n点が少し減っちまうよ。",
         L"さあ、崖のふちで谷をねらっておくれ。\nいっちょ、たのむよ！",
     };
     const int   LINE_NUM = sizeof(LINES) / sizeof(LINES[0]);
+    // 「神業」の時だけ、最後の文の前に足す(ペナルティタイプ(紫の凧)の説明)
+    const wchar_t* GOD_LINES[] = {
+        L"それと「神業」じゃ、紫の「ペナルティタイプ」が\n出てくる。あれに当てると、点が減っちまうぞ！",
+        L"ペナルティタイプは、撃たずに見逃してやりな。\n逃げきったら、おまけの点をやるよ。",
+    };
+    // 会話をとばす(Tab / Yボタン)。会話の箱の右上に出す
+    const wchar_t* SKIP_TEXT = L"Tab / Yボタン：スキップ";
+    const float SKIP_SCALE = 0.6f;
     const float CHAR_SPEED = 40.0f;              // 1秒に出す文字の数
 
     // ---- 試し打ち ----
@@ -205,6 +214,19 @@ bool Shopkeeper::Start()
     m_textFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
     m_textFont.SetShadowParam(true, 2.0f, BLACK_COLOR);
 
+    // 「Tab / Yボタン：スキップ」(箱の右上の外がわ)
+    SetupFontCenter(m_skipFont, SKIP_TEXT, BOX_Y + BOX_HEIGHT * 0.5f + 38.0f, SKIP_SCALE);
+    m_skipFont.SetPosition(Vector3(BOX_WIDTH * 0.5f - EstimateWidth(SKIP_TEXT) * SKIP_SCALE, BOX_Y + BOX_HEIGHT * 0.5f + 38.0f, 0.0f));
+    m_skipFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+    m_skipFont.SetShadowParam(true, 2.0f, BLACK_COLOR);
+
+    // 今回の会話(「神業」の時は、最後の文の前に紫の凧の説明を入れる)
+    m_lines.assign(LINES, LINES + LINE_NUM);
+    if (GameSettings::IsGod())
+    {
+        m_lines.insert(m_lines.end() - 1, GOD_LINES, GOD_LINES + sizeof(GOD_LINES) / sizeof(GOD_LINES[0]));
+    }
+
     // 「▼」(箱の右下)
     m_nextFont.SetText(L"Ｖ");    // 「▼」はフォントに無いので代わり
     m_nextFont.SetScale(0.8f);
@@ -315,7 +337,7 @@ void Shopkeeper::UpdateModelMotion()
 
     // しゃべっている間(文字が出ている間)は、小さくはねる
     Vector3 pos = SHOPKEEPER_POS;
-    if (m_state == enState_Talk && m_shownChars < (float)wcslen(LINES[m_lineIndex]))
+    if (m_state == enState_Talk && m_shownChars < (float)wcslen(m_lines[m_lineIndex]))
     {
         pos.y += fabsf(sinf(m_blinkTimer * TALK_BOUNCE_SPEED * 3.1416f)) * TALK_BOUNCE_HEIGHT;
     }
@@ -364,9 +386,16 @@ void Shopkeeper::UpdateTalk()
 {
     TurnCameraToShopkeeper();
 
-    const wchar_t* line = LINES[m_lineIndex];
+    const wchar_t* line = m_lines[m_lineIndex];
     const int length = (int)wcslen(line);
     const bool isAllShown = (m_shownChars >= (float)length);
+
+    // Tab / Yボタン: 会話をとばして、おしまいへ
+    if (GameInput::IsSkipTrigger() || GameInput::IsPadTrigger(enButtonY))
+    {
+        FinishTalk();
+        return;
+    }
 
     if (IsTalkTrigger())
     {
@@ -375,31 +404,15 @@ void Shopkeeper::UpdateTalk()
             // 文の途中なら、残りを全部出す
             m_shownChars = (float)length;
         }
-        else if (m_lineIndex + 1 < LINE_NUM)
+        else if (m_lineIndex + 1 < (int)m_lines.size())
         {
             // 次の文へ
             SetLine(m_lineIndex + 1);
             return;
         }
-        else if (GameSettings::GetDifficulty() != GameSettings::enDifficultyEasy)
-        {
-            // 会話おしまい。「難しい」「神業」は、なれた人向けなので試し打ち(チュートリアル)は聞かずに本番へ
-            m_isPractice = false;
-            if (m_player != nullptr)
-            {
-                m_player->GivePaddle();   // 店主から羽子板を受け取る
-            }
-            m_state = enState_FadeOut;   // 画面を暗くして、崖の前へ
-            return;
-        }
         else
         {
-            // 会話おしまい。試し打ちしていくか聞く
-            m_state = enState_Choice;
-            SetBoxText(CHOICE_QUESTION);
-            SetChoiceTexts(CHOICE_TEXTS[0], CHOICE_TEXTS[1]);
-            SetChoice(0);
-            m_isStickNeutral = false;   // 会話中にスティックを倒していても、すぐには動かさない
+            FinishTalk();
             return;
         }
     }
@@ -417,6 +430,27 @@ void Shopkeeper::UpdateTalk()
     // 文を全部出したら、右下の「▼」を点滅させる
     float blink = 0.5f + 0.5f * cosf(m_blinkTimer * 2.0f * 6.2832f);
     m_nextFont.SetColor(Premultiply(GOLD_COLOR, blink));
+}
+
+void Shopkeeper::FinishTalk()
+{
+    if (GameSettings::GetDifficulty() != GameSettings::enDifficultyEasy)
+    {
+        // 会話おしまい。「難しい」「神業」は、なれた人向けなので試し打ち(チュートリアル)は聞かずに本番へ
+        m_isPractice = false;
+        if (m_player != nullptr)
+        {
+            m_player->GivePaddle();   // 店主から羽子板を受け取る
+        }
+        m_state = enState_FadeOut;   // 画面を暗くして、崖の前へ
+        return;
+    }
+    // 会話おしまい。試し打ちしていくか聞く
+    m_state = enState_Choice;
+    SetBoxText(CHOICE_QUESTION);
+    SetChoiceTexts(CHOICE_TEXTS[0], CHOICE_TEXTS[1]);
+    SetChoice(0);
+    m_isStickNeutral = false;   // 会話中にスティックを倒していても、すぐには動かさない
 }
 
 void Shopkeeper::SetBoxText(const wchar_t* text)
@@ -625,6 +659,10 @@ void Shopkeeper::WarpToPlayPosition()
     {
         m_camera->SetLookDirection(Vector3(-1.0f, 0.0f, 0.0f));
     }
+    // 屋台の屋根の下(暗い)から、明るい谷を見る所へ急に変わるので、
+    // 明るさの自動調整(明暗順応)をすぐに合わせる(合わせないと、しばらく白飛びして見える)
+    //  画面が真っ暗な間に呼ぶので、明るくなっていく間もすぐ合わせ続けるよう、少し長めにする
+    g_renderingEngine->NotifyChangeScene(FADE_TIME + 0.5f);
 }
 
 void Shopkeeper::UpdateFade()
@@ -754,9 +792,13 @@ void Shopkeeper::Render(RenderContext& rc)
         m_nameFont.Draw(rc);
         m_textFont.Draw(rc);
     }
-    if (m_state == enState_Talk && m_shownChars >= (float)wcslen(LINES[m_lineIndex]))
+    if (m_state == enState_Talk && m_shownChars >= (float)wcslen(m_lines[m_lineIndex]))
     {
         m_nextFont.Draw(rc);
+    }
+    if (m_state == enState_Talk)
+    {
+        m_skipFont.Draw(rc);
     }
     if (isChoosing)
     {

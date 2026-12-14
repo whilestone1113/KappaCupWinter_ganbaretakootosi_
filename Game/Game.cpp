@@ -17,66 +17,134 @@
 
 bool Game::Start()
 {
-	// 前のゲームの記録を消す
-	Enemy::ResetDefeatedCount();
-	Enemy::ResetAbilityFlag();
-	GameSettings::SetPractice(false);
+	// 読み込みを1段ずつ進める。全部終わるまで false を返す(次のフレームでまた呼ばれる)
+	//  ※ Start() が true を返すまでは、Update() も Render() も呼ばれない
+	LoadStep();
+	return IsLoaded();
+}
 
-	// マウスで視点を動かせるように、マウスを画面に閉じ込める
-	GameInput::SetMouseLock(true);
-
-	//プレイヤーのオブジェクトを作る。
-	player = NewGO<Player>(0, "player");
-
-	// マップ(地形・屋台)
-	NewGO<MainMap>(0, "mainMap");
-
-	//ゲームカメラのオブジェクトを作る。
-	gameCamera = NewGO<GameCamera>(0, "gamecamera");
-
-	// ねらいは弾の予測線で見せる(十字のレティクルはなくした)
-	// 弾の予測線を作る(カメラの後に更新するので優先度2)
-	NewGO<TrajectoryLine>(2, "trajectoryLine");
-
-	// 能力付与(連射・散弾・即着弾)の演出とゲージ
-	NewGO<PowerUpEffect>(2, "powerUpEffect");
-
-	// 屋台の店主(スタート前に話しかける。会話の箱などを上に重ねて描くので優先度3)
-	NewGO<Shopkeeper>(3, "shopkeeper");
-
-	// ---- 凧(エネミー) ----
-
-	// 凧をロード中にまとめて作っておく(ラグ対策: 出すたびに作ると重いため)
-	for (int type = 0; type < Enemy::NORMAL_TYPE_NUM; type++)
+int Game::GetEnemyPoolTotal() const
+{
+	int total = Enemy::NORMAL_TYPE_NUM * ENEMY_POOL_PER_TYPE;
+	if (GameSettings::IsGod())
 	{
-		for (int i = 0; i < ENEMY_POOL_PER_TYPE; i++)
+		total += PURPLE_POOL_NUM;   // 紫の凧は「神業」の時だけ
+	}
+	return total;
+}
+
+float Game::GetLoadProgress() const
+{
+	if (IsLoaded())
+	{
+		return 1.0f;
+	}
+	// 凧を作る段は、作った数に合わせて進める
+	float step = (float)m_loadStep;
+	if (m_loadStep == enLoad_Enemies)
+	{
+		step += (float)m_createdEnemyNum / (float)GetEnemyPoolTotal();
+	}
+	return step / (float)enLoad_Done;
+}
+
+void Game::LoadStep()
+{
+	switch (m_loadStep)
+	{
+	case enLoad_Map:
+		// 前のゲームの記録を消す
+		Enemy::ResetDefeatedCount();
+		Enemy::ResetAbilityFlag();
+		GameSettings::SetPractice(false);
+
+		// マップ(地形・屋台)。プレイヤーより先に作る(立つ地面の当たり判定を先に用意する)
+		NewGO<MainMap>(0, "mainMap");
+		break;
+
+	case enLoad_Player:
+		// マウスで視点を動かせるように、マウスを画面に閉じ込める
+		GameInput::SetMouseLock(true);
+
+		//プレイヤーのオブジェクトを作る。
+		player = NewGO<Player>(0, "player");
+
+		//ゲームカメラのオブジェクトを作る。
+		gameCamera = NewGO<GameCamera>(0, "gamecamera");
+		break;
+
+	case enLoad_Objects:
+		// ねらいは弾の予測線で見せる(十字のレティクルはなくした)
+		// 弾の予測線を作る(カメラの後に更新するので優先度2)
+		NewGO<TrajectoryLine>(2, "trajectoryLine");
+
+		// 能力付与(連射・散弾・即着弾)の演出とゲージ
+		NewGO<PowerUpEffect>(2, "powerUpEffect");
+
+		// 屋台の店主(スタート前に話しかける。会話の箱などを上に重ねて描くので優先度3)
+		NewGO<Shopkeeper>(3, "shopkeeper");
+		break;
+
+	case enLoad_Enemies:
+	{
+		// 凧をロード中にまとめて作っておく(ラグ対策: 出すたびに作ると重いため)
+		//  1フレームで全部作ると止まってしまうので、ENEMIES_PER_FRAME 体ずつ作る
+		const int normalTotal = Enemy::NORMAL_TYPE_NUM * ENEMY_POOL_PER_TYPE;
+		const int total = GetEnemyPoolTotal();
+		for (int n = 0; n < ENEMIES_PER_FRAME && m_createdEnemyNum < total; n++)
 		{
 			Enemy* enemy = NewGO<Enemy>(0, "enemy");
-			enemy->SetEnemyType((Enemy::EnemyType)type);
+			if (m_createdEnemyNum < normalTotal)
+			{
+				enemy->SetEnemyType((Enemy::EnemyType)(m_createdEnemyNum / ENEMY_POOL_PER_TYPE));
+			}
+			else
+			{
+				enemy->SetEnemyType(Enemy::enPurple);
+			}
+			m_createdEnemyNum++;
 		}
+		if (m_createdEnemyNum < total)
+		{
+			return;   // まだ残っている(次のフレームで続き)
+		}
+		break;
 	}
 
-	// ボスも、ロード中に1体だけ作っておく(出番が来るまでは、しまっておく)
-	m_boss = NewGO<Enemy>(0, "enemy");
-	m_boss->SetEnemyType(Enemy::enBoss);
-	m_isBossSpawned = false;
-	m_wasBossDefeated = false;
-	m_messageTimer = 0.0f;
-	m_difficulty = 0.0f;
-	Enemy::SetDifficulty(0.0f);
+	case enLoad_Sky:
+		// ボスも、ロード中に1体だけ作っておく(出番が来るまでは、しまっておく)
+		m_boss = NewGO<Enemy>(0, "enemy");
+		m_boss->SetEnemyType(Enemy::enBoss);
+		m_isBossSpawned = false;
+		m_wasBossDefeated = false;
+		m_messageTimer = 0.0f;
+		m_difficulty = 0.0f;
+		Enemy::SetDifficulty(0.0f);
 
-	SpawnFirstEnemies(ENEMY_NUM);
+		SpawnFirstEnemies(ENEMY_NUM);
 
-	//空の処理
-	m_skyCube = NewGO<SkyCube>(0, "skycube");
+		//空の処理
+		m_skyCube = NewGO<SkyCube>(0, "skycube");
 
-	// 既存の昼空
-	m_skyCube->SetType(enSkyCubeType_Day);
+		// 既存の昼空
+		m_skyCube->SetType(enSkyCubeType_Day);
 
-	m_skyCube->SetScale(2000.0f);
-	m_skyCube->SetLuminance(1.0f);
+		m_skyCube->SetScale(2000.0f);
+		m_skyCube->SetLuminance(1.0f);
+		break;
 
+	case enLoad_Hud:
+		LoadHud();
+		break;
 
+	default:
+		break;
+	}
+	m_loadStep++;
+}
+
+void Game::LoadHud()
+{
 	// 制限時間の表示
 	//  「残り時間 3:00」。右下の「得点」と同じく、白い筆文字に黒いふち
 	m_timerFont.SetFontType(enFontType_Brush);
@@ -124,8 +192,6 @@ bool Game::Start()
 
 	// レイトレーシングは使わない(重いため)
 	g_renderingEngine->DisableRaytracing();
-
-	return true;
 }
 
 void Game::UpdateDifficultyFont()
@@ -241,8 +307,9 @@ void Game::UpdateSpawn()
 		 int aliveNum = 0;
 		 for (Enemy* enemy : Enemy::GetList())
 		 {
-			 // ボスと護衛は数えない
-			 if (enemy->IsAlive() && enemy->IsBoss() == false && enemy->IsGuard() == false) { aliveNum++; }
+			 // ボスと護衛と紫の凧(じゃまをする、おまけの凧)は数えない
+			 if (enemy->IsAlive() && enemy->IsBoss() == false && enemy->IsGuard() == false
+				 && enemy->IsPurple() == false) { aliveNum++; }
 		 }
 		 if (aliveNum < GetTargetEnemyNum())
 		 {
@@ -517,6 +584,24 @@ void Game::SpawnEnemy(float startY)
 	std::discrete_distribution<int> typeDist(weights, weights + Enemy::NORMAL_TYPE_NUM);
 	Enemy::EnemyType type = (Enemy::EnemyType)typeDist(m_rand);
 
+	// 「神業」では、ときどき紫の凧(当てると減点、逃げきると得点)を出す。試し打ちの間は出さない
+	if (GameSettings::IsGod() && GameSettings::IsPractice() == false)
+	{
+		int purpleNum = 0;
+		for (Enemy* e : Enemy::GetList())
+		{
+			if (e->IsAlive() && e->IsPurple())
+			{
+				purpleNum++;
+			}
+		}
+		const float purpleRate = PURPLE_RATE_MIN + (PURPLE_RATE_MAX - PURPLE_RATE_MIN) * m_difficulty;
+		if (purpleNum < PURPLE_MAX_NUM && unit(m_rand) < purpleRate)
+		{
+			type = Enemy::enPurple;
+		}
+	}
+
 	// 崖のふちは x = -250。それより谷側(-X)の範囲から出す
 	//  ※数値は Game/MapGen/gen_stage.py の EDGE_X などと合わせる
 	const float minX = -3200.0f;
@@ -549,8 +634,8 @@ void Game::SpawnEnemy(float startY)
 	{
 		for (Enemy* e : Enemy::GetList())
 		{
-			// ボスはここでは出さない。金の凧が上限まで出ている時は、金の凧も出さない
-			if (e->IsActive() == false && e->IsBoss() == false
+			// ボスと紫の凧はここでは出さない。金の凧が上限まで出ている時は、金の凧も出さない
+			if (e->IsActive() == false && e->IsBoss() == false && e->IsPurple() == false
 				&& (canSpawnSpecial || e->GetEnemyType() != Enemy::enSpecial))
 			{
 				enemy = e;
@@ -601,7 +686,8 @@ void Game::ReturnToTitle()
 	// マウスを自由に戻す
 	GameInput::SetMouseLock(false);
 
-	NewGO<Title>(0, "title");
+	// ロード画面を出してから、タイトルへ(タイトルの背景の読み込みで止まるため)
+	NewGO<TitleLoading>(10, TitleLoading::NAME);
 
 	DeleteInGameObjects();
 }

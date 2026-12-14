@@ -1,6 +1,7 @@
 ﻿#include "stdafx.h"
 #include "Result.h"
 #include "Title.h"
+#include "Loading.h"   // TitleLoading
 #include "Game.h"
 #include "Enemy.h"
 #include "Input.h"
@@ -23,7 +24,7 @@ namespace
 
     // ---- 色 ----
     const Vector4 INK_COLOR(0.07f, 0.07f, 0.09f, 1.0f);        // 墨
-    const Vector4 SHU_COLOR(0.78f, 0.16f, 0.10f, 1.0f);        // 朱(ボス撃破)
+    const Vector4 SHU_COLOR(0.78f, 0.16f, 0.10f, 1.0f);        // 朱(ボス撃破・減点)
     const Vector4 GUIDE_COLOR(0.30f, 0.30f, 0.32f, 1.0f);
 
     // ---- 出てくるタイミング(秒) ----
@@ -228,10 +229,13 @@ bool Result::Start()
     // 種類ごとの内訳
     //  例) ノーマル　 3体 x 100点 =   300点
     //  名前は全角4文字にそろえる(タンクは3文字なので全角スペースを足す)
-    const float lineScale = 1.15f;
+    //  行の数(「神業」は紫の凧の行がふえる)に合わせて、行の間と大きさを決める
+    const bool isGod = (GameSettings::GetDifficulty() == GameSettings::enDifficultyGod);
+    const int  lineNum = TYPE_NUM + 2 + (isGod ? 1 : 0);   // 種類ごと + ボス + 逃した凧(+ 紫の凧)
     const float lineX = -340.0f;
-    const float lineTopY = 240.0f;
-    const float lineStepY = 62.0f;
+    const float lineTopY = 262.0f;
+    const float lineStepY = fminf(62.0f, 268.0f / (float)(lineNum - 1));
+    const float lineScale = (lineStepY >= 54.0f) ? 1.1f : 0.98f;
     for (int i = 0; i < TYPE_NUM; i++)
     {
         Enemy::EnemyType type = (Enemy::EnemyType)i;
@@ -256,6 +260,21 @@ bool Result::Start()
         SetupText(m_pops[enPopBoss], text, lineX, bossY, lineScale, INK_COLOR, true);
     }
 
+    // 逃した凧(減点)。0点より下にはならないので、本当にへった点を出す
+    swprintf_s(text, L"逃した凧　%2d体 x %3d点 = %5d点",
+        Enemy::GetEscapedCount(), -Enemy::GetEscapePenalty(), -Enemy::GetEscapePenaltyTotal());
+    SetupText(m_pops[enPopEscape], text, lineX, bossY - lineStepY, lineScale, SHU_COLOR, true);
+
+    // ペナルティタイプ(紫の凧。「神業」だけ): 当てた数と、見逃した数。点は 見逃した分 − 当てた分
+    m_hasPurpleLine = isGod;
+    if (isGod)
+    {
+        swprintf_s(text, L"ペナルティ当てた%d体・見逃し%d体 = %+5d点",
+            Enemy::GetDefeatedCount(Enemy::enPurple), Enemy::GetPurpleEscapedCount(),
+            Enemy::GetBonusTotal() - Enemy::GetPurplePenaltyTotal());
+        SetupText(m_pops[enPopPurple], text, lineX, bossY - lineStepY * 2.0f, lineScale, INK_COLOR, true);
+    }
+
     // 合計の撃破数
     swprintf_s(text, L"撃破数　%d体", Enemy::GetDefeatedCount());
     SetupText(m_pops[enPopDefeat], text, 0.0f, -75.0f, 1.55f, INK_COLOR, false);
@@ -269,6 +288,11 @@ bool Result::Start()
     float time = FIRST_DELAY;
     for (int i = 0; i < enPopNum; i++)
     {
+        if (i == enPopPurple && m_hasPurpleLine == false)
+        {
+            m_pops[i].appearTime = 100000.0f;   // 出さない
+            continue;
+        }
         if (i == enPopScore)
         {
             time += SCORE_EXTRA_DELAY;
@@ -385,7 +409,8 @@ void Result::Update()
         m_timer += deltaTime;
         if (isInput)
         {
-            NewGO<Title>(0, "title");   // タイトルへ
+            // ロード画面を出してから、タイトルへ(タイトルの背景の読み込みで止まるため)
+            NewGO<TitleLoading>(10, TitleLoading::NAME);
             DeleteGO(this);
             return;
         }
@@ -393,9 +418,13 @@ void Result::Update()
 
     // ---- ドン!の音(文字が元の大きさになった瞬間に鳴らす) ----
     while (m_nextSoundIndex < enPopNum
-        && m_timer >= m_pops[m_nextSoundIndex].appearTime + POP_TIME)
+        && (m_timer >= m_pops[m_nextSoundIndex].appearTime + POP_TIME
+            || (m_nextSoundIndex == enPopPurple && m_hasPurpleLine == false)))
     {
-        PlayDonSound(m_nextSoundIndex == enPopScore ? 1.0f : 0.6f);
+        if (m_nextSoundIndex != enPopPurple || m_hasPurpleLine)
+        {
+            PlayDonSound(m_nextSoundIndex == enPopScore ? 1.0f : 0.6f);
+        }
         m_nextSoundIndex++;
     }
     if (m_isStampSoundPlayed == false && m_timer >= m_stampTime + STAMP_POP_TIME)

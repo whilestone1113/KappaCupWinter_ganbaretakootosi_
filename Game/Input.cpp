@@ -20,11 +20,12 @@ namespace
         enKeyS,
         enKeyA,
         enKeyD,
+        enKeyTab,
         enKeyNum
     };
     const int KEY_CODES[enKeyNum] = {
         VK_LBUTTON, VK_SPACE, VK_LSHIFT, VK_RETURN, VK_ESCAPE, VK_RBUTTON,
-        VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, 'W', 'S', 'A', 'D'
+        VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, 'W', 'S', 'A', 'D', VK_TAB
     };
 
     bool s_press[enKeyNum] = {};
@@ -203,6 +204,7 @@ namespace GameInput
 
     bool IsEscTrigger() { return s_trigger[enKeyEsc]; }
     bool IsMenuDecideTrigger() { return s_trigger[enKeyEnter] || s_trigger[enKeySpace]; }
+    bool IsSkipTrigger() { return s_trigger[enKeyTab]; }
     bool IsMenuUpPress() { return s_press[enKeyUp] || s_press[enKeyW]; }
     bool IsMenuDownPress() { return s_press[enKeyDown] || s_press[enKeyS]; }
     bool IsMenuLeftPress() { return s_press[enKeyLeft] || s_press[enKeyA]; }

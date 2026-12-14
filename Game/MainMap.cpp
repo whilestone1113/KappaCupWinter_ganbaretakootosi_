@@ -3,6 +3,10 @@
 
 MainMap::MainMap()
 {
+}
+
+bool MainMap::Start()
+{
     // マップ読み込み
     //  (前のマップ: "Assets/modelData/map.tkm")
     //  stage.tkm / yatai.tkm は Game/MapGen/gen_stage.py で作った仮モデル
@@ -13,19 +17,25 @@ MainMap::MainMap()
     // ★先にUpdate
     m_modelRender.Update();
 
-    // ★モデルから当たり判定を作る
-    m_physicsStaticObject.CreateFromModel(
-        m_modelRender.GetModel(),
-        m_modelRender.GetModel().GetWorldMatrix()
-    );
+    // ★モデルから当たり判定を作る(タイトルの背景の時は作らない)
+    if (m_isCollisionEnabled)
+    {
+        m_physicsStaticObject.CreateFromModel(
+            m_modelRender.GetModel(),
+            m_modelRender.GetModel().GetWorldMatrix()
+        );
+    }
 
-    // 屋台
+    // 屋台(広場の飾り(松・門松・縁台・幟・雪だるま)も入っている)
     m_yataiRender.Init("Assets/modelData/yatai.tkm");
     m_yataiRender.Update();
-    m_yataiPhysics.CreateFromModel(
-        m_yataiRender.GetModel(),
-        m_yataiRender.GetModel().GetWorldMatrix()
-    );
+    if (m_isCollisionEnabled)
+    {
+        m_yataiPhysics.CreateFromModel(
+            m_yataiRender.GetModel(),
+            m_yataiRender.GetModel().GetWorldMatrix()
+        );
+    }
 
     // 屋台の飾り(カウンターの羽子板・羽根と、店主の後ろの羽根の予備)
     //  45個の羽根・羽子板を1つにまとめたモデル(Game/MapGen/make_yatai_decor.py で作る)
@@ -37,12 +47,15 @@ MainMap::MainMap()
 
     // 広場の後ろの道は張りぼて。入口を見えない壁でふさぐ
     //  (当たり判定を作るためだけにモデルを読む。Render では描かない)
-    m_roadWallModel.Init("Assets/modelData/road_wall.tkm");
-    m_roadWallModel.Update();
-    m_roadWallPhysics.CreateFromModel(
-        m_roadWallModel.GetModel(),
-        m_roadWallModel.GetModel().GetWorldMatrix()
-    );
+    if (m_isCollisionEnabled)
+    {
+        m_roadWallModel.Init("Assets/modelData/road_wall.tkm");
+        m_roadWallModel.Update();
+        m_roadWallPhysics.CreateFromModel(
+            m_roadWallModel.GetModel(),
+            m_roadWallModel.GetModel().GetWorldMatrix()
+        );
+    }
 
     // 雲海(崖下の雲)。当たり判定はなし(弾も凧も通りぬける)
     {
@@ -64,6 +77,7 @@ MainMap::MainMap()
         m_cloudSeaRender.Update();
     }
 
+    return true;
 }
 
 MainMap::~MainMap()

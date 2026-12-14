@@ -1,5 +1,7 @@
 ﻿#pragma once
 
+#include <vector>
+
 class Player;
 class GameCamera;
 
@@ -63,6 +65,7 @@ private:
     void UpdateHeadMark();               // 頭の上の「▼」
     void UpdateModelMotion();            // 息をしているような動き、しゃべる時のはね
     void SetLine(int index);             // 会話の index 番目の文を出し始める
+    void FinishTalk();                   // 会話おしまい(試し打ちするか聞く / すぐ本番へ)
     void TurnCameraToShopkeeper();       // カメラを少しずつ店主のほうへ向ける
     bool IsNear() const;                 // 話しかけられるくらい近いか
     void SetFade(float alpha);           // 黒い幕の濃さ(0.0〜1.0)
@@ -89,6 +92,8 @@ private:
     FontRender   m_nameFont;            // 「店主」
     FontRender   m_textFont;            // 会話の文
     FontRender   m_nextFont;            // 「▼」(クリックで次へ)
+    FontRender   m_skipFont;            // 「Tab / Yボタン：スキップ」(会話の箱の右上)
+    std::vector<const wchar_t*> m_lines; // 今回の会話(難易度で少し変わる)
     int   m_lineIndex = 0;              // 今の文の番号
     float m_shownChars = 0.0f;          // 今、何文字目まで出ているか(1文字ずつ出す)
     wchar_t m_textBuffer[128] = {};
