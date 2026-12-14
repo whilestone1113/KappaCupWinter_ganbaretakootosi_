@@ -830,3 +830,9 @@ void Shopkeeper::Render(RenderContext& rc)
         m_fade.Draw(rc);
     }
 }
+
+bool Shopkeeper::IsWaitingFirstTalk()
+{
+    const Shopkeeper* shopkeeper = FindGO<Shopkeeper>("shopkeeper");
+    return shopkeeper != nullptr && shopkeeper->IsBeforeTalk();
+}

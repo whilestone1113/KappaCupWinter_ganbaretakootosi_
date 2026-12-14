@@ -108,6 +108,11 @@ void Game::LoadStep()
 		{
 			return;   // まだ残っている(次のフレームで続き)
 		}
+		// 球が当たった所の穴のモデルも、ここで作っておく
+		if (Enemy::CreateHolePool(ENEMIES_PER_FRAME * 2) == false)
+		{
+			return;
+		}
 		break;
 	}
 
@@ -163,6 +168,7 @@ void Game::LoadHud()
 	m_messageFont.SetPosition(Vector3(-200.0f, 150.0f, 0.0f));
 	m_messageFont.SetScale(2.0f);
 	m_bossHpFont.SetPosition(Vector3(-BOSS_HP_BAR_WIDTH * 0.5f, BOSS_HP_BAR_Y + 65.0f, 0.0f));   // バーの左上
+	m_bossHpFont.SetFontType(enFontType_Brush);   // 和風の筆文字(残り時間・得点と同じ)
 	m_bossHpFont.SetScale(0.9f);
 	m_bossHpFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
 	m_bossHpFont.SetShadowParam(true, 2.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
@@ -424,11 +430,6 @@ void Game::SpawnBoss()
 	const float targetY = 350.0f;   // 少し見上げる高さ
 	m_boss->Activate(pos, targetY, player->GetPosition());
 
-	// 「BOSS 出現!」を出す
-	m_messageFont.SetText(L"BOSS 出現!");
-	m_messageFont.SetColor(Vector4(1.0f, 0.3f, 0.2f, 1.0f));
-	m_messageTimer = MESSAGE_TIME;
-
 	// ボスといっしょに、護衛のタンクをボスの前にならべる
 	for (int i = 0; i < BOSS_GUARD_NUM; i++)
 	{
@@ -652,7 +653,11 @@ void Game::SpawnEnemy(float startY)
 
 void Game::Render(RenderContext& rc)
 {
-	m_timerFont.Draw(rc);
+	// 店主に話しかけるまでは、残り時間は出さない
+	if (Shopkeeper::IsWaitingFirstTalk() == false)
+	{
+		m_timerFont.Draw(rc);
+	}
 	m_difficultyFont.Draw(rc);
 
 	if (m_boss != nullptr && m_boss->IsAlive())

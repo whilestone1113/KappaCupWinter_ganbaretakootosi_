@@ -59,6 +59,7 @@ namespace
     const Vector4 STAMP_EDGE_COLOR(0.62f, 0.02f, 0.02f, 0.88f);   // ハンコの文字のふち(太く見せる)
     const Vector4 GUIDE_COLOR(0.30f, 0.30f, 0.32f, 1.0f);         // 案内
     const Vector4 UNSELECTED_COLOR(0.58f, 0.56f, 0.52f, 1.0f);    // えらんでいない難易度(うすい墨)
+    const Vector4 EASY_COLOR(0.42f, 0.70f, 0.05f, 1.0f);          // えらんでいる「かんたん」(黄緑。雪の上でも読めるよう少し濃いめ)
 
     // ---- ゲーム名 ----
     const wchar_t* SUB_TITLE_TEXT = L"がんばれ";
@@ -102,8 +103,21 @@ namespace
     const float STICK_THRESHOLD = 0.5f;          // スティックをこれ以上倒したら、左右とみなす
 
     // ---- 神の羽子板(「神業」をクリアすると出てくる) ----
-    const wchar_t* ONE_SHOT_ON_TEXT = L"神の羽子板(一撃・能力ぜんぶ)：「使う」";
-    const wchar_t* ONE_SHOT_OFF_TEXT = L"神の羽子板(一撃・能力ぜんぶ)：使わない";
+    const wchar_t* ONE_SHOT_TEXT = L"神の羽子板(一撃・能力ぜんぶ)";
+
+    // ---- 下の操作案内の画像(SpriteGen/make_title_guide.py で作る。大きさは画像と同じにする) ----
+    const char* KEY_GUIDE_TEXTURE = "Assets/sprite/title_guide.DDS";
+    const char* KEY_GUIDE_ONESHOT_TEXTURE = "Assets/sprite/title_guide_oneshot.DDS";
+    const float KEY_GUIDE_WIDTH = 672.0f;
+    const float KEY_GUIDE_ONESHOT_WIDTH = 1040.0f;
+    const float KEY_GUIDE_HEIGHT = 64.0f;
+    const float KEY_GUIDE_Y = -335.0f;           // 真ん中の高さ
+    // 文字の右の ON / OFF スイッチ(設定画面と同じ画像)
+    const char* SWITCH_ON_TEXTURE = "Assets/sprite/switch_on.DDS";
+    const char* SWITCH_OFF_TEXTURE = "Assets/sprite/switch_off.DDS";
+    const float SWITCH_WIDTH = 132.0f;
+    const float SWITCH_HEIGHT = 44.0f;
+    const float SWITCH_GAP = 24.0f;              // 文字とスイッチの間
     const float ONE_SHOT_Y = -178.0f;            // 文字の真ん中の高さ(難易度の説明と「はじめる」の間)
     const float ONE_SHOT_SCALE = 0.85f;
     const float ONE_SHOT_HIT_HALF_W = 380.0f;    // マウスを乗せた時の範囲
@@ -258,13 +272,20 @@ void Title::InitUi()
     }
 
     // ---- 案内 ----
-    SetCenter(m_guideFont, L"Aボタン / クリックで はじめる", 0.0f, -235.0f, 1.2f, INK_COLOR);
-    SetCenter(m_selectGuideFont,
-        GameSettings::IsOneShotUnlocked()
-            ? L"A D / 十字キー : 難易度をえらぶ　　W S / 十字キー上下 : 神の羽子板"
-            : L"A D / 十字キー : 難易度をえらぶ",
-        0.0f, -320.0f, 0.8f, GUIDE_COLOR);
-    SetCenter(m_settingsGuideFont, L"ESC / START : 設定", 0.0f, -375.0f, 0.8f, GUIDE_COLOR);
+    SetCenter(m_guideFont, L"STARTボタン / クリックで はじめる", 0.0f, -235.0f, 1.2f, INK_COLOR);
+    // 下の操作案内(キーの絵と説明を1枚の画像にしてある。神の羽子板を解放した後は「W S : 神の羽子板」も入った方)
+    //  ※画像を作りなおして大きさが変わったら、KEY_GUIDE_* も合わせる
+    if (GameSettings::IsOneShotUnlocked())
+    {
+        m_keyGuide.Init(KEY_GUIDE_ONESHOT_TEXTURE, KEY_GUIDE_ONESHOT_WIDTH, KEY_GUIDE_HEIGHT);
+    }
+    else
+    {
+        m_keyGuide.Init(KEY_GUIDE_TEXTURE, KEY_GUIDE_WIDTH, KEY_GUIDE_HEIGHT);
+    }
+    m_keyGuide.SetPivot(Vector2(0.5f, 0.5f));
+    m_keyGuide.SetPosition(Vector3(0.0f, KEY_GUIDE_Y, 0.0f));
+    m_keyGuide.Update();
 
     // 「神業」の解放のしかた(えらべない時だけ出す。「？？？」の下)
     SetCenter(m_godLockFont, GOD_LOCK_HINT_TEXT, DIFFICULTY_X[GameSettings::enDifficultyGod], DIFFICULTY_Y - 52.0f, 0.55f, GUIDE_COLOR);
@@ -280,6 +301,22 @@ void Title::InitUi()
 
     // 難易度えらび(前にえらんだ方を、最初からえらんでおく)
     ApplyDifficultyLook();
+
+    // 神の羽子板: 文字 + ON / OFF スイッチを、まとめて真ん中にそろえる
+    {
+        const float textW = EstimateWidth(ONE_SHOT_TEXT) * ONE_SHOT_SCALE;
+        const float left = -(textW + SWITCH_GAP + SWITCH_WIDTH) * 0.5f;
+        SetCenter(m_oneShotFont, ONE_SHOT_TEXT, left + textW * 0.5f, ONE_SHOT_Y, ONE_SHOT_SCALE, INK_COLOR);
+        const Vector3 switchPos(left + textW + SWITCH_GAP, ONE_SHOT_Y, 0.0f);
+        m_oneShotSwitchOn.Init(SWITCH_ON_TEXTURE, SWITCH_WIDTH, SWITCH_HEIGHT);
+        m_oneShotSwitchOn.SetPivot(Vector2(0.0f, 0.5f));
+        m_oneShotSwitchOn.SetPosition(switchPos);
+        m_oneShotSwitchOn.Update();
+        m_oneShotSwitchOff.Init(SWITCH_OFF_TEXTURE, SWITCH_WIDTH, SWITCH_HEIGHT);
+        m_oneShotSwitchOff.SetPivot(Vector2(0.0f, 0.5f));
+        m_oneShotSwitchOff.SetPosition(switchPos);
+        m_oneShotSwitchOff.Update();
+    }
     ApplyOneShotLook();
 
     // やめるボタン
@@ -287,7 +324,7 @@ void Title::InitUi()
 
     // 背景の上でも読めるように、ふちどりを付ける(色を変えても、ふちはそのまま)
     FontRender* edgeFonts[] = {
-        &m_guideFont, &m_selectGuideFont, &m_settingsGuideFont,
+        &m_guideFont,
         &m_difficultyFonts[0], &m_difficultyFonts[1], &m_difficultyFonts[2], &m_godLockFont,
         &m_difficultyInfoFont, &m_oneShotFont, &m_quitFont,
     };
@@ -455,8 +492,8 @@ void Title::Update()
         return;
     }
 
-    // 設定画面を開く
-    if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonStart))
+    // 設定画面を開く(キーボードは Esc、コントローラーは Aボタン)
+    if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonA))
     {
         SettingsMenu::Open();
         return;
@@ -480,7 +517,8 @@ void Title::Update()
         return;
     }
 
-    if (g_pad[0]->IsTrigger(enButtonA) || GameInput::IsDecideTrigger())
+    // はじめる(コントローラーは STARTボタン。Aボタンは設定画面を開くのに使う)
+    if (GameInput::IsPadTrigger(enButtonStart) || GameInput::IsDecideTrigger())
     {
         // すぐには始めず、「この難易度で はじめますか？」と確認する
         OpenConfirm();
@@ -654,6 +692,7 @@ void Title::ApplyDifficultyLook()
         const wchar_t* text = isSelected ? DIFFICULTY_SELECTED_TEXTS[i] : DIFFICULTY_TEXTS[i];
         Vector4 color = isSelected ? SHU_COLOR : UNSELECTED_COLOR;
         if (isGod && isSelected) { color = GOLD_INK_COLOR; }
+        if (i == GameSettings::enDifficultyEasy && isSelected) { color = EASY_COLOR; }
         if (isGod && GameSettings::IsGodUnlocked() == false)
         {
             text = GOD_LOCKED_TEXT;
@@ -713,10 +752,8 @@ void Title::UpdateOneShotToggle()
 
 void Title::ApplyOneShotLook()
 {
-    const bool isOn = GameSettings::IsOneShotOn();
-    m_shownOneShotOn = isOn;
-    SetCenter(m_oneShotFont, isOn ? ONE_SHOT_ON_TEXT : ONE_SHOT_OFF_TEXT, 0.0f, ONE_SHOT_Y, ONE_SHOT_SCALE,
-        isOn ? GOLD_INK_COLOR : UNSELECTED_COLOR);
+    // 文字はそのまま。スイッチは Render で、今の状態のほうを出す
+    m_shownOneShotOn = GameSettings::IsOneShotOn();
 }
 
 void Title::UpdateQuitHover()
@@ -787,10 +824,17 @@ void Title::Render(RenderContext& rc)
     if (GameSettings::IsOneShotUnlocked())
     {
         m_oneShotFont.Draw(rc);
+        if (GameSettings::IsOneShotOn())
+        {
+            m_oneShotSwitchOn.Draw(rc);
+        }
+        else
+        {
+            m_oneShotSwitchOff.Draw(rc);
+        }
     }
-    m_selectGuideFont.Draw(rc);
     m_guideFont.Draw(rc);
-    m_settingsGuideFont.Draw(rc);
+    m_keyGuide.Draw(rc);
     m_quitFont.Draw(rc);
 
     // はじめる前の確認(一番上に描く)

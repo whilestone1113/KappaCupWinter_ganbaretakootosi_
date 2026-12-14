@@ -67,6 +67,9 @@ class TitleLoading : public IGameObject
 public:
     static constexpr const char* NAME = "titleLoading";
     ~TitleLoading();
+    // ゲームを起動した時のロード画面にする(白い画面 + 端に赤い紐 + 真ん中に文字とゲージだけ)
+    //  NewGO のすぐ後(Start の前)に呼ぶ
+    void SetBootStyle() { m_isBootStyle = true; }
     bool Start();
     void Update();
     void Render(RenderContext& rc);
@@ -80,6 +83,11 @@ private:
     SpriteRender m_gaugeBack;
     SpriteRender m_gaugeFill;
     ControlHint  m_hint;
+
+    bool  m_isBootStyle = false;    // 起動した時の、シンプルなロード画面か
+    Vector3 m_frameColor;           // ゲージのふちの色
+    Vector3 m_backColor;            // ゲージの後ろの色
+    Vector4 m_textColor;            // 文字の色
 
     Title* m_title = nullptr;       // 作ったタイトル
     int   m_frame = 0;

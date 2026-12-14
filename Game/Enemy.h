@@ -71,6 +71,13 @@ public:
     // ダメージを受ける
     void Damage(int damage);
 
+    // ---- 球が当たった所の穴(黒いしみ) ----
+    //  worldPos = 当たった所(ゲームの座標)。Damage の前に呼ぶ
+    void AddHole(const Vector3& worldPos);
+    //  穴のモデルを、ロード中に何個かずつ作っておく(全部できたら true)。Game が呼ぶ
+    //  (凧が全部消えた時に、いっしょに消える)
+    static bool CreateHolePool(int numPerCall);
+
     // 全エネミーのリスト(弾の当たり判定で使う)
     static std::vector<Enemy*>& GetList() { return s_enemyList; }
 
@@ -148,8 +155,25 @@ private:
   
 
 private:
+    void UpdateHoles();         // 穴を凧の動きに合わせる
+    void ReleaseHoles();        // 穴を外す(しまう時)
+
     ModelRender m_modelRender;
     FontRender  m_hpFont;       // HPバー(文字で表示)
+
+    // 球が当たった所の穴(凧から見た位置。穴のモデルはみんなで使い回す)
+    struct Hole
+    {
+        int     poolIndex;      // 使っている穴のモデルの番号
+        Vector3 local;          // 凧のモデルの中の位置(拡大する前)
+        float   roll;           // 向き(穴の形が同じに見えないよう、回しておく)
+        float   size;           // 大きさ(拡大する前)
+    };
+    static constexpr int MAX_HOLES = 10;     // 1体に付く穴の数の上限
+    Hole m_holes[MAX_HOLES];
+    int  m_holeNum = 0;
+    static std::vector<ModelRender*> s_holePool;   // 穴のモデル
+    static std::vector<bool>         s_holeUsed;   // 使っているか
 
 
    

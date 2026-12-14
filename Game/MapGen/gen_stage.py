@@ -141,6 +141,20 @@ def make_textures():
     #  ★ポイントを変えたら、ここも Enemy.cpp の POINT_〇〇 に合わせて作りなおす
     make_scoreboard_texture()
 
+    # 木(屋台・縁台・門松の台など)
+    #  前は wood.dds(こい縞もよう)を使っていたが、縞が目立ちすぎるので、うすい木目の絵を作って使う
+    #  ・木目はゆるく波打つ線を少しだけ。色の差は小さく、細かいむらを足して、くり返しを目立たなくする
+    n = 256
+    yy, xx = np.mgrid[0:n, 0:n].astype(float)
+    wobble = 6.0 * np.sin(xx / n * 2 * np.pi * 2 + 1.3) + 3.0 * np.sin(xx / n * 2 * np.pi * 5 + 0.4)
+    grain = np.sin((yy + wobble) / n * 2 * np.pi * 3)                 # 1枚に3本だけ、ゆるい木目
+    fine = np.random.default_rng(31).normal(0.0, 1.0, (n, n))   # ほかの絵の乱数を変えないよう、別の乱数
+    fine = (fine + np.roll(fine, 1, 1) + np.roll(fine, -1, 1) + np.roll(fine, 2, 1)) / 4.0   # 横に少しのばしたむら
+    shade = 1.0 + 0.045 * grain + 0.035 * fine
+    base = np.array([168, 122, 78], dtype=float)
+    rgb = np.clip(base[None, None, :] * shade[..., None], 0, 255).astype(np.uint8)
+    save_dds(Image.fromarray(rgb, "RGB"), "st_wood.dds")
+
     # 提灯(赤 + 上下の黒帯 + 祭)
     im = Image.new("RGB", (512, 256), (215, 35, 30))
     d = ImageDraw.Draw(im)
@@ -633,14 +647,14 @@ def lantern(mesh, mat, cap, center, r, h, seg=10):
 def build_road_wall():
     """道の入口をふさぐ見えない壁(ゲームでは当たり判定だけに使い、描かない)
     道 + わきの斜面まで、すき間なくふさぐ。"""
-    mesh = Mesh(["wood.dds"])
+    mesh = Mesh(["st_wood.dds"])
     half = ROAD_HALF_W + ROAD_SHOULDER + 100.0
     box(mesh, 0, (ROAD_WALL_X - 10, -50, -half), (ROAD_WALL_X + 10, ROAD_WALL_HEIGHT, half))
     return mesh
 
 
 def build_yatai():
-    mats = ["wood.dds", "st_kohaku.dds", "st_noren.dds", "st_chochin.dds",
+    mats = ["st_wood.dds", "st_kohaku.dds", "st_noren.dds", "st_chochin.dds",
             "st_stripe_red.dds", "st_stripe_blue.dds", "st_stripe_orange.dds",
             "st_sign_tako.dds", "st_sign_yaki.dds", "st_sign_wata.dds",
             "st_shu.dds", "st_sumi.dds", "st_scoreboard.dds",
@@ -876,7 +890,7 @@ def bench_with_parasol(mesh, WOOD, SHU, x, z, angle):
 def nobori(mats):
     """幟(ローカル座標。絵は -X 側を向く)。merge_transform で置く"""
     m = Mesh(mats)
-    WOOD = mats.index("wood.dds")
+    WOOD = mats.index("st_wood.dds")
     tex = mats.index("st_nobori.dds")
     box(m, WOOD, (-3, 0, 36), (3, 360, 42), tile=60)                     # さお
     box(m, WOOD, (-2, 340, -38), (2, 344, 42), tile=60)                  # 上の横木
@@ -896,7 +910,7 @@ def merge_transform(dst, src, angle, tx, tz):
 
 
 def plaza_props(mesh, mats):
-    WOOD = mats.index("wood.dds")
+    WOOD = mats.index("st_wood.dds")
     LEAF = mats.index("st_pine.dds")
     TAKE = mats.index("st_take.dds")
     SHU = mats.index("st_shu.dds")

@@ -49,7 +49,7 @@ private:
 	FontRender m_titleFont;           // 「凧落とし」
 	FontRender m_stampFont;           // ハンコの文字「冬」
 	FontRender m_guideFont;           // 「Aボタン / クリックで はじめる」(点滅)
-	FontRender m_settingsGuideFont;   // 「ESC / START : 設定」
+	SpriteRender m_keyGuide;          // 下の操作案内(キーの絵 + 説明。SpriteGen/make_title_guide.py)
 
 	// ---- 難易度えらび(かんたん / 難しい / 神業) ----
 	//  「神業」は、「難しい」で10000点以上とるまで「？？？」でえらべない
@@ -60,14 +60,15 @@ private:
 	FontRender m_godLockFont;         // 「神業」がえらべない時の、解放のしかた
 	SpriteRender m_godLockIcon;       // 「神業」がえらべない時の、鍵のマーク(「？？？」の左)
 	FontRender m_difficultyInfoFont;  // えらんでいる難易度の説明
-	FontRender m_selectGuideFont;     // 「A D / 十字キー : 難易度をえらぶ」
 	bool m_prevLeft = false;          // 前のフレームで左を押していたか(押した瞬間を調べる用)
 	bool m_prevRight = false;
 
 	// ---- 神の羽子板(「神業」をクリアすると出てくる。使う / 使わない を切りかえる) ----
 	void UpdateOneShotToggle();       // 入力(W S / ↑ ↓ / 十字キー上下 / クリック)で切りかえる
 	void ApplyOneShotLook();
-	FontRender m_oneShotFont;         // 「神の羽子板(ボスも一撃)：使う」
+	FontRender m_oneShotFont;         // 「神の羽子板(一撃・能力ぜんぶ)」(右に ON / OFF スイッチ)
+	SpriteRender m_oneShotSwitchOn;   // ON / OFF スイッチ(設定画面と同じ画像。SpriteGen/make_switch.py)
+	SpriteRender m_oneShotSwitchOff;
 	bool m_shownOneShotOn = false;    // 今の表示が「使う」か(設定画面で切りかえた時に、表示を合わせる)
 	bool m_isOneShotHover = false;    // マウスが乗っているか(乗っている時のクリックは、スタートではなく切りかえ)
 	bool m_prevUp = false;

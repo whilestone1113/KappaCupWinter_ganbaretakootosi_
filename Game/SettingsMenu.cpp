@@ -16,10 +16,10 @@ namespace
     const float PANEL_HEIGHT = 880.0f;
 
     const float FIRST_ROW_Y = 240.0f;     // 1行目の中心の高さ
-    const float ROW_SPACE = 64.0f;        // 行の間隔(「操作方法」「神の羽子板」をふやしたので、つめた)
+    const float ROW_SPACE = 58.0f;        // 行の間隔(「操作方法」「神の羽子板」「凧図鑑」をふやしたので、つめた)
     const float BUTTON_GAP = 30.0f;       // バーの行とボタンの行の間の、追加のすき間
     const float ROW_WIDTH = 980.0f;       // 選択中の帯の幅
-    const float ROW_HEIGHT = 60.0f;       // 選択中の帯の高さ
+    const float ROW_HEIGHT = 54.0f;       // 選択中の帯の高さ
 
     const float LABEL_X = -460.0f;        // 項目名の左端
     const float BAR_LEFT = -60.0f;        // バーの左端
@@ -28,6 +28,11 @@ namespace
     const float KNOB_WIDTH = 22.0f;
     const float KNOB_HEIGHT = 40.0f;
     const float VALUE_X = 370.0f;         // 数値の左端
+    // 神の羽子板の ON / OFF スイッチ(バーの左端にそろえる)
+    const char* SWITCH_ON_TEXTURE = "Assets/sprite/switch_on.DDS";
+    const char* SWITCH_OFF_TEXTURE = "Assets/sprite/switch_off.DDS";
+    const float SWITCH_WIDTH = 150.0f;
+    const float SWITCH_HEIGHT = 50.0f;
 
     const float ITEM_FONT_SCALE = 0.9f;
     // 文字の位置は「左上」。文字の高さの半分くらい上にずらすと、行の中心にそろう
@@ -45,7 +50,6 @@ namespace
     const Vector4 MENU_COLOR_TEXT(1.0f, 1.0f, 1.0f, 1.0f);
     const Vector4 MENU_COLOR_TEXT_SELECTED(1.0f, 0.85f, 0.3f, 1.0f);
     const Vector4 MENU_COLOR_GUIDE(0.75f, 0.8f, 0.9f, 1.0f);
-    const Vector4 MENU_COLOR_OFF(0.6f, 0.6f, 0.65f, 1.0f);   // 「使わない」(灰色)
 
     // ---- 値を変える幅 ----
     const float VOLUME_STEP = 0.05f;        // 5%ずつ
@@ -66,6 +70,7 @@ namespace
         L"神の羽子板",
         L"初期設定に戻す",
         L"操作方法",
+        L"凧図鑑",
         L"タイトルへ戻る",
         L"閉じる",
     };
@@ -110,6 +115,30 @@ namespace
         sprite.Init(WHITE_TEXTURE, w, h);
         sprite.SetPivot(pivot);
         sprite.SetMulColor(color);
+    }
+
+    // ---- 下の操作案内の画像(SpriteGen/make_settings_guide.py で作る。大きさは画像と同じにする) ----
+    const char* GUIDE_TEXTURE = "Assets/sprite/settings_guide.DDS";
+    const char* GUIDE_BACK_TEXTURE = "Assets/sprite/settings_guide_back.DDS";
+    const float GUIDE_WIDTH = 1137.0f;
+    const float GUIDE_BACK_WIDTH = 418.0f;
+    const float GUIDE_HEIGHT = 64.0f;
+    const float GUIDE_SCALE = 0.9f;          // 板(はば1100)に入るよう、少し小さく出す
+    const float GUIDE_Y = -395.0f;           // 真ん中の高さ
+
+    // ---- 凧図鑑のページの画像(SpriteGen/make_loading.py で作る。大きさは画像と同じにする) ----
+    const char* ZUKAN_TEXTURE = "Assets/sprite/kite_zukan.DDS";
+    const float ZUKAN_WIDTH = 1800.0f;
+    const float ZUKAN_HEIGHT = 720.0f;
+    const float ZUKAN_SCALE = 0.86f;         // 見出しと、下の案内の間に入る大きさ
+    const float ZUKAN_Y = -10.0f;            // 真ん中の高さ
+
+    void InitGuideImage(SpriteRender& sprite, const char* texture, float width)
+    {
+        sprite.Init(texture, width * GUIDE_SCALE, GUIDE_HEIGHT * GUIDE_SCALE);
+        sprite.SetPivot(Vector2(0.5f, 0.5f));
+        sprite.SetPosition(Vector3(0.0f, GUIDE_Y, 0.0f));
+        sprite.Update();
     }
 
     // 作った設定画面(1つだけ。閉じても消さずに使い回す)
@@ -182,7 +211,10 @@ void SettingsMenu::Layout()
         m_barFill[i].SetPosition(Vector3(BAR_LEFT, y, 0.0f));
         m_valueFont[i].SetPosition(Vector3(VALUE_X, y + FONT_HALF_HEIGHT, 0.0f));
     }
-    m_oneShotValueFont.SetPosition(Vector3(BAR_LEFT, GetRowY(enItemOneShot) + FONT_HALF_HEIGHT, 0.0f));
+    m_oneShotSwitchOn.SetPosition(Vector3(BAR_LEFT, GetRowY(enItemOneShot), 0.0f));
+    m_oneShotSwitchOn.Update();
+    m_oneShotSwitchOff.SetPosition(Vector3(BAR_LEFT, GetRowY(enItemOneShot), 0.0f));
+    m_oneShotSwitchOff.Update();
     // 項目名。ボタン(初期設定に戻す・タイトルへ戻る・閉じる)は真ん中にそろえる
     for (int i = 0; i < enItemNum; i++)
     {
@@ -219,7 +251,10 @@ bool SettingsMenu::Start()
         InitPlate(m_barKnob[i], KNOB_WIDTH, KNOB_HEIGHT, Vector2(0.5f, 0.5f), MENU_COLOR_KNOB);
         m_valueFont[i].SetScale(ITEM_FONT_SCALE);
     }
-    m_oneShotValueFont.SetScale(ITEM_FONT_SCALE);
+    m_oneShotSwitchOn.Init(SWITCH_ON_TEXTURE, SWITCH_WIDTH, SWITCH_HEIGHT);
+    m_oneShotSwitchOn.SetPivot(Vector2(0.0f, 0.5f));
+    m_oneShotSwitchOff.Init(SWITCH_OFF_TEXTURE, SWITCH_WIDTH, SWITCH_HEIGHT);
+    m_oneShotSwitchOff.SetPivot(Vector2(0.0f, 0.5f));
 
     // 見出し
     const float titleScale = 1.6f;
@@ -234,15 +269,8 @@ bool SettingsMenu::Start()
         m_itemFont[i].SetScale(ITEM_FONT_SCALE);
     }
 
-    // 操作の案内
-    const float guideScale = 0.6f;
-    // ※矢印(↑↓←→)はフォントに入っていないので使わない(入っていない文字を描くとエラーで止まる)
-    const wchar_t* guide = L"上下キー：選ぶ　左右キー：変える　Enter：決定　Esc：閉じる　（マウス・コントローラーも使えます）";
-    m_guideFont.SetText(guide);
-    m_guideFont.SetScale(guideScale);
-    m_guideFont.SetColor(MENU_COLOR_GUIDE);
-    // 全角42文字 + 半角10文字くらい
-    m_guideFont.SetPosition(Vector3(-(FULL_WIDTH_CHAR * 42.0f + 22.0f * 10.0f) * guideScale * 0.5f, -375.0f, 0.0f));
+    // 操作の案内(キーの絵 + 説明の画像。板の下のほうの真ん中)
+    InitGuideImage(m_guideImage, GUIDE_TEXTURE, GUIDE_WIDTH);
 
     // 操作方法のページ
     InitControlsPage();
@@ -290,17 +318,33 @@ void SettingsMenu::InitControlsPage()
         m_controlRowBack[r].Update();
     }
 
-    // 「もどる」の案内(全角8文字 + 半角13文字くらい)
-    const float guideScale = 0.6f;
-    m_controlGuideFont.SetText(L"Esc / Bボタン / クリック：設定にもどる");
-    m_controlGuideFont.SetScale(guideScale);
-    m_controlGuideFont.SetColor(MENU_COLOR_GUIDE);
-    m_controlGuideFont.SetPosition(Vector3(-(FULL_WIDTH_CHAR * 8.0f + 22.0f * 13.0f) * guideScale * 0.5f, -375.0f, 0.0f));
+    // 「設定にもどる」の案内(画像)
+    InitGuideImage(m_controlGuideImage, GUIDE_BACK_TEXTURE, GUIDE_BACK_WIDTH);
+
+    // 凧図鑑のページの絵
+    m_zukanImage.Init(ZUKAN_TEXTURE, ZUKAN_WIDTH * ZUKAN_SCALE, ZUKAN_HEIGHT * ZUKAN_SCALE);
+    m_zukanImage.SetPivot(Vector2(0.5f, 0.5f));
+    m_zukanImage.SetPosition(Vector3(0.0f, ZUKAN_Y, 0.0f));
+    m_zukanImage.Update();
+}
+
+void SettingsMenu::SetZukanPage(bool isOpen)
+{
+    SetControlsPage(false);   // 見出しを「設定」にもどして、押しっぱなしの入力なども消す
+    m_isZukanPage = isOpen;
+    if (isOpen)
+    {
+        const float titleScale = 1.6f;
+        const wchar_t* title = L"凧図鑑";
+        m_titleFont.SetText(title);
+        m_titleFont.SetPosition(Vector3(-FULL_WIDTH_CHAR * (float)wcslen(title) * titleScale * 0.5f, 390.0f, 0.0f));
+    }
 }
 
 void SettingsMenu::SetControlsPage(bool isOpen)
 {
     m_isControlsPage = isOpen;
+    m_isZukanPage = false;
     // 見出しを「操作方法」/「設定」に切りかえる(真ん中にそろえる)
     const float titleScale = 1.6f;
     const wchar_t* title = isOpen ? L"操作方法" : L"設定";
@@ -374,8 +418,8 @@ void SettingsMenu::Update()
         return;
     }
 
-    // 操作方法のページを出している間は、もどる入力だけ見る
-    if (m_isControlsPage)
+    // 操作方法・凧図鑑のページを出している間は、もどる入力だけ見る
+    if (m_isControlsPage || m_isZukanPage)
     {
         UpdateControlsPage();
         return;
@@ -556,6 +600,9 @@ void SettingsMenu::Decide()
     case enItemControls:
         SetControlsPage(true);
         break;
+    case enItemZukan:
+        SetZukanPage(true);
+        break;
     case enItemTitle:
         ReturnToTitle();
         break;
@@ -670,17 +717,7 @@ void SettingsMenu::Refresh()
         m_valueFont[i].SetColor(i == m_selected ? MENU_COLOR_TEXT_SELECTED : MENU_COLOR_TEXT);
     }
 
-    // 神の羽子板(「＜ 使う ＞」。使わない時は灰色)
-    const bool isOneShotOn = GameSettings::IsOneShotOn();
-    m_oneShotValueFont.SetText(isOneShotOn ? L"＜　使う　＞" : L"＜ 使わない ＞");
-    if (m_selected == enItemOneShot)
-    {
-        m_oneShotValueFont.SetColor(MENU_COLOR_TEXT_SELECTED);
-    }
-    else
-    {
-        m_oneShotValueFont.SetColor(isOneShotOn ? MENU_COLOR_TEXT : MENU_COLOR_OFF);
-    }
+    // 神の羽子板は ON / OFF スイッチの画像(Render で、今の状態のほうを出す)
 }
 
 void SettingsMenu::Close()
@@ -718,6 +755,16 @@ void SettingsMenu::Render(RenderContext& rc)
         return;
     }
     m_background.Draw(rc);
+
+    // 凧図鑑のページ(カードの絵が大きいので、真ん中の板は出さない)
+    if (m_isZukanPage)
+    {
+        m_zukanImage.Draw(rc);
+        m_titleFont.Draw(rc);
+        m_controlGuideImage.Draw(rc);
+        return;
+    }
+
     m_panel.Draw(rc);
 
     // 操作方法のページ
@@ -734,7 +781,7 @@ void SettingsMenu::Render(RenderContext& rc)
                 m_controlFont[r][c].Draw(rc);
             }
         }
-        m_controlGuideFont.Draw(rc);
+        m_controlGuideImage.Draw(rc);
         return;
     }
 
@@ -750,7 +797,14 @@ void SettingsMenu::Render(RenderContext& rc)
 
     if (IsItemEnabled(enItemOneShot))
     {
-        m_oneShotValueFont.Draw(rc);
+        if (GameSettings::IsOneShotOn())
+        {
+            m_oneShotSwitchOn.Draw(rc);
+        }
+        else
+        {
+            m_oneShotSwitchOff.Draw(rc);
+        }
     }
 
     m_titleFont.Draw(rc);
@@ -759,5 +813,5 @@ void SettingsMenu::Render(RenderContext& rc)
         if (IsItemEnabled(i) == false) { continue; }
         m_itemFont[i].Draw(rc);
     }
-    m_guideFont.Draw(rc);
+    m_guideImage.Draw(rc);
 }

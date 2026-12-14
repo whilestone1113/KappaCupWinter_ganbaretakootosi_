@@ -28,6 +28,10 @@ public:
     void BeginIntro();
     // 崖の前へ移動し終わったか(true になったら Loading がカウントダウンを始める)
     bool IsIntroFinished() const { return m_state == enState_Finished; }
+    // まだ店主に話しかけていないか(ロード中〜店の外を歩いている間)
+    bool IsBeforeTalk() const { return m_state == enState_Wait || m_state == enState_Walk; }
+    // 店主がいて、まだ話しかけていないか(この間は、残り時間と得点を出さない。Game / Player が見る)
+    static bool IsWaitingFirstTalk();
 
 private:
     enum EnState

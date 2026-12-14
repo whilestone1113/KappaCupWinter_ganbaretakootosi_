@@ -416,6 +416,16 @@ namespace
 {
     // タイトルの読み込みが終わってから、何フレーム待ってから消し始めるか
     const int TITLE_WAIT_FRAMES_AFTER_LOADED = 3;
+
+    // ---- 起動した時のロード画面(白い画面 + 端に赤い紐。画像は SpriteGen/make_boot_loading.py で作る) ----
+    //  文字とゲージは画面の真ん中に置く
+    const char* BOOT_BACKGROUND_TEXTURE = "Assets/sprite/loading_boot.DDS";
+    const float BOOT_STATUS_Y = 50.0f;           // 文字の上はし
+    const float BOOT_STATUS_SCALE = 1.1f;
+    const float BOOT_GAUGE_Y = -40.0f;           // ゲージの真ん中の高さ
+    const Vector3 BOOT_GAUGE_EDGE_COLOR(0.77f, 0.13f, 0.12f);   // ふちは紐と同じ朱色
+    const Vector3 BOOT_GAUGE_BACK_COLOR(0.93f, 0.91f, 0.89f);   // 後ろはうすい灰色
+    const Vector4 BOOT_TEXT_COLOR(0.2f, 0.15f, 0.12f, 1.0f);    // 文字は墨色
 }
 
 TitleLoading::~TitleLoading()
@@ -424,7 +434,37 @@ TitleLoading::~TitleLoading()
 
 bool TitleLoading::Start()
 {
+    if (m_isBootStyle)
+    {
+        // 起動した時: 白い画面 + 端に赤い紐。真ん中に「NOW LOADING...」とゲージだけ
+        m_frameColor = BOOT_GAUGE_EDGE_COLOR;
+        m_backColor = BOOT_GAUGE_BACK_COLOR;
+        m_textColor = BOOT_TEXT_COLOR;
+
+        m_background.Init(BOOT_BACKGROUND_TEXTURE, (float)UI_SPACE_WIDTH, (float)UI_SPACE_HEIGHT);
+        m_background.SetPivot(Vector2(0.5f, 0.5f));
+        m_background.SetPosition(Vector3::Zero);
+
+        const wchar_t* text = L"NOW LOADING...";
+        SetupFontRight(m_titleFont, text, EstimateWidth(text) * BOOT_STATUS_SCALE * 0.5f,
+            BOOT_STATUS_Y, BOOT_STATUS_SCALE);
+
+        SetupBar(m_gaugeFrame, GAUGE_WIDTH + GAUGE_EDGE * 2.0f, GAUGE_HEIGHT + GAUGE_EDGE * 2.0f,
+            Vector2(0.5f, 0.5f), Vector3(0.0f, BOOT_GAUGE_Y, 0.0f));
+        SetupBar(m_gaugeBack, GAUGE_WIDTH, GAUGE_HEIGHT,
+            Vector2(0.5f, 0.5f), Vector3(0.0f, BOOT_GAUGE_Y, 0.0f));
+        SetupBar(m_gaugeFill, GAUGE_WIDTH, GAUGE_HEIGHT,
+            Vector2(0.0f, 0.5f), Vector3(-GAUGE_WIDTH * 0.5f, BOOT_GAUGE_Y, 0.0f));
+
+        ApplyAlpha(1.0f);
+        return true;
+    }
+
     // 見た目はゲームの前のロード画面と同じ(凧の種類の紹介 + 右下のゲージ + 左下の操作説明)
+    m_frameColor = GAUGE_EDGE_COLOR;
+    m_backColor = GAUGE_BACK_COLOR;
+    m_textColor = Vector4(1.0f, 1.0f, 1.0f, 1.0f);
+
     m_background.Init(BACKGROUND_TEXTURE, (float)UI_SPACE_WIDTH, (float)UI_SPACE_HEIGHT);
     m_background.SetPivot(Vector2(0.5f, 0.5f));
     m_background.SetPosition(Vector3::Zero);
@@ -504,15 +544,15 @@ void TitleLoading::ApplyAlpha(float alpha)
 {
     m_background.SetMulColor(Vector4(1.0f, 1.0f, 1.0f, alpha));
     m_background.Update();
-    m_gaugeFrame.SetMulColor(Vector4(GAUGE_EDGE_COLOR.x, GAUGE_EDGE_COLOR.y, GAUGE_EDGE_COLOR.z, alpha));
+    m_gaugeFrame.SetMulColor(Vector4(m_frameColor.x, m_frameColor.y, m_frameColor.z, alpha));
     m_gaugeFrame.Update();
-    m_gaugeBack.SetMulColor(Vector4(GAUGE_BACK_COLOR.x, GAUGE_BACK_COLOR.y, GAUGE_BACK_COLOR.z, alpha));
+    m_gaugeBack.SetMulColor(Vector4(m_backColor.x, m_backColor.y, m_backColor.z, alpha));
     m_gaugeBack.Update();
     m_gaugeFill.SetScale(Vector3(m_gaugeRate, 1.0f, 1.0f));
     m_gaugeFill.SetMulColor(Vector4(GAUGE_FILL_COLOR.x, GAUGE_FILL_COLOR.y, GAUGE_FILL_COLOR.z, alpha));
     m_gaugeFill.Update();
     m_hint.SetAlpha(alpha);
-    m_titleFont.SetColor(Vector4(alpha, alpha, alpha, alpha));
+    m_titleFont.SetColor(Premultiply(m_textColor, alpha));
 }
 
 void TitleLoading::Render(RenderContext& rc)
@@ -522,5 +562,8 @@ void TitleLoading::Render(RenderContext& rc)
     m_gaugeBack.Draw(rc);
     m_gaugeFill.Draw(rc);
     m_titleFont.Draw(rc);
-    m_hint.Draw(rc);
+    if (m_isBootStyle == false)
+    {
+        m_hint.Draw(rc);
+    }
 }

@@ -3,6 +3,7 @@
 # 元の絵: Game/SpriteGen/loading_base.png (1920x1080。書きかえる前の loading.DDS をそのまま PNG にしたもの)
 #         ※ Assets/modelData/ロード画面 1920×1080@2x.png は loading.DDS と少しちがう(「新春」の印がある)ので使わない
 # 出力  : Game/Assets/sprite/loading.DDS (1920x1080、非圧縮 BGRA、ミップマップなし)
+#         Game/Assets/sprite/kite_zukan.DDS (設定画面の凧図鑑。6枚のカードの所だけ。1800x720)
 #         Game/SpriteGen/loading_preview.png (確認用)
 #
 # 元の絵の「能力付与タイプ」のカードは「これを倒すと5秒間、連射が可能になる。」と書いてあるので、
@@ -18,6 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "loading_base.png")
 OUT_DDS = os.path.join(HERE, "..", "Assets", "sprite", "loading.DDS")
 OUT_PREVIEW = os.path.join(HERE, "loading_preview.png")
+OUT_ZUKAN_DDS = os.path.join(HERE, "..", "Assets", "sprite", "kite_zukan.DDS")   # 設定画面の凧図鑑
+ZUKAN_BOX = (60, 148, 1860, 868)         # 凧図鑑に使う所(6枚のカード + まわりを少し)。大きさ 1800x720
 
 FONT_PATH = "C:/Windows/Fonts/NotoSansJP-VF.ttf"
 
@@ -238,6 +241,9 @@ def main():
 
     save_dds(img, OUT_DDS)
     img.convert("RGB").save(OUT_PREVIEW)
+
+    # 設定画面の「凧図鑑」のページに出す絵(6枚のカードの所だけ切りぬく)
+    save_dds(img.crop(ZUKAN_BOX), OUT_ZUKAN_DDS)
     print("saved", OUT_DDS)
 
 

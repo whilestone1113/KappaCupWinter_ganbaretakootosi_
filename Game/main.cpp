@@ -41,7 +41,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 
 	//Gameクラスのオブジェクトを作成。
 	// ロード画面を出してから、タイトルを作る(最初の読み込みで画面が止まって見えないように)
-	NewGO<TitleLoading>(10, TitleLoading::NAME);
+	NewGO<TitleLoading>(10, TitleLoading::NAME)->SetBootStyle();	// 起動した時は、白いシンプルなロード画面
 
 	//////////////////////////////////////
 	// 初期化を行うコードを書くのはここまで！！！

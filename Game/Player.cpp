@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include "Player.h"
+#include "Shopkeeper.h"
 #include "Ball.h"
 #include "Enemy.h"
 #include "Input.h"
@@ -821,6 +822,7 @@ void Player::FireHitscan(const Vector3& direction, int index)
 	FindHitscanTarget(direction, start, beam.end, beam.isHitEnemy, &target);
 	if (target != nullptr)
 	{
+		target->AddHole(beam.end);   // 当たった所に穴(黒いしみ)
 		target->Damage(Ball::GetDamage());
 	}
 	// 光の線を出す(位置は UpdateHitscanBeam で、毎フレーム画面に合わせる)
@@ -1153,7 +1155,11 @@ void Player::Render(RenderContext& rc)
 		m_defeatIcon.Draw(rc);
 		m_defeatedCountFont.Draw(rc);
 	}
-	m_scoreFont.Draw(rc);
+	// 店主に話しかけるまでは、得点は出さない
+	if (Shopkeeper::IsWaitingFirstTalk() == false)
+	{
+		m_scoreFont.Draw(rc);
+	}
 	if (m_scorePopupTimer > 0.0f)
 	{
 		m_scorePopupFont.Draw(rc);

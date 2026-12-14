@@ -15,10 +15,23 @@ int Enemy::s_escapePenaltyTotal = 0;
 int Enemy::s_purplePenaltyTotal = 0;
 int Enemy::s_bonusTotal = 0;
 float Enemy::s_difficulty = 0.0f;
+std::vector<ModelRender*> Enemy::s_holePool;
+std::vector<bool> Enemy::s_holeUsed;
 bool Enemy::s_bossDefeated = false;
 
 namespace
 {
+    // ---- 球が当たった所の穴(黒いしみ) ----
+    //  モデルは SpriteGen/make_kite_hole.py で作る(紙の面(YZ)に、表と裏の2枚。半径1)
+    const char* HOLE_MODEL_PATH = "Assets/tako_model/hole.tkm";
+    const int   HOLE_POOL_NUM = 40;          // 穴のモデルの数(画面に出せる穴の数)
+    const float HOLE_SIZE_MIN = 7.0f;        // 穴の大きさ(半径。凧を拡大する前。凧の紙は横100・縦135)
+    const float HOLE_SIZE_MAX = 10.0f;
+    // 穴を付けられる所(紙の上。凧を拡大する前のモデルの中の位置)
+    const float HOLE_Y_MIN = 16.0f;
+    const float HOLE_Y_MAX = 138.0f;
+    const float HOLE_Z_MAX = 44.0f;
+
     // ---- ボスの設定 ----
     //  ボスの凧: 赤と白 + 筆文字の「龍」(形はタンクの凧と同じ)
     //    ※モデルと絵は SpriteGen/make_boss_kite.py で作る(boss.tkm / boss.DDS)
@@ -27,6 +40,7 @@ namespace
     const char* GOD_BOSS_MODEL_PATH = "Assets/tako_model/boss_god.tkm";
     const float BOSS_SCALE = 4.0f;       // 大きさ
     const int   BOSS_HP = 40;            // HP(弾40発で倒せる)
+    const int   HARD_BOSS_HP = 60;       // 「難しい」のボスのHP(ふだんより20多い)
     const float BOSS_RISE_SPEED = 250.0f;// 上がってくる速さ
     const int   POINT_BOSS = 3000;       // 倒した時のポイント
 
@@ -134,11 +148,118 @@ Enemy::Enemy()
 
 Enemy::~Enemy()
 {
+    ReleaseHoles();
+
     // リストから自分を外す
     s_enemyList.erase(
         std::remove(s_enemyList.begin(), s_enemyList.end(), this),
         s_enemyList.end()
     );
+
+    // 凧が全部消えたら(ゲームが終わったら)、穴のモデルも消す
+    if (s_enemyList.empty())
+    {
+        for (ModelRender* hole : s_holePool)
+        {
+            delete hole;
+        }
+        s_holePool.clear();
+        s_holeUsed.clear();
+    }
+}
+
+bool Enemy::CreateHolePool(int numPerCall)
+{
+    for (int n = 0; n < numPerCall && (int)s_holePool.size() < HOLE_POOL_NUM; n++)
+    {
+        ModelRender* hole = new ModelRender;
+        hole->SetRaytracingWorld(false);
+        hole->SetShadowCasterFlag(false);   // 小さいので影は落とさない
+        hole->Init(HOLE_MODEL_PATH);
+        s_holePool.push_back(hole);
+        s_holeUsed.push_back(false);
+    }
+    return (int)s_holePool.size() >= HOLE_POOL_NUM;
+}
+
+void Enemy::AddHole(const Vector3& worldPos)
+{
+    if (m_isActive == false || m_holeNum >= MAX_HOLES)
+    {
+        return;
+    }
+    // あいている穴のモデルをさがす(全部使っていたら、穴は付けない)
+    int index = -1;
+    for (int i = 0; i < (int)s_holeUsed.size(); i++)
+    {
+        if (s_holeUsed[i] == false) { index = i; break; }
+    }
+    if (index < 0)
+    {
+        return;
+    }
+
+    // 当たった所を、凧のモデルの中の位置に直す(IsHit と同じ3本の軸を使う)
+    Vector3 ay(0.0f, 1.0f, 0.0f);
+    Vector3 az(0.0f, 0.0f, 1.0f);
+    m_rotation.Apply(ay);
+    m_rotation.Apply(az);
+    Vector3 diff = worldPos - m_position;
+    float ly = diff.Dot(ay) / m_scale;
+    float lz = diff.Dot(az) / m_scale;
+    ly = fmaxf(HOLE_Y_MIN, fminf(ly, HOLE_Y_MAX));
+    lz = fmaxf(-HOLE_Z_MAX, fminf(lz, HOLE_Z_MAX));
+
+    // 大きさと向きは、少しずつばらばらにする
+    const float r0 = (float)(rand() % 1000) / 1000.0f;
+    const float r1 = (float)(rand() % 1000) / 1000.0f;
+
+    Hole& hole = m_holes[m_holeNum++];
+    hole.poolIndex = index;
+    hole.local = Vector3(0.0f, ly, lz);   // 紙の面(x = 0)の上。モデルが表と裏に1枚ずつある
+    hole.roll = r0 * 6.2832f;
+    hole.size = HOLE_SIZE_MIN + (HOLE_SIZE_MAX - HOLE_SIZE_MIN) * r1;
+    s_holeUsed[index] = true;
+    UpdateHoles();
+}
+
+void Enemy::UpdateHoles()
+{
+    for (int i = 0; i < m_holeNum; i++)
+    {
+        const Hole& hole = m_holes[i];
+        if (hole.poolIndex >= (int)s_holePool.size())
+        {
+            continue;
+        }
+        Vector3 offset = hole.local * m_scale;
+        m_rotation.Apply(offset);
+
+        // 紙の面と直角の向き(X)のまわりに回してから、凧と同じ向きにする
+        Quaternion rot;
+        rot.SetRotation(Vector3::AxisX, hole.roll);
+        rot.Multiply(m_rotation);
+
+        const float size = hole.size * m_scale;
+        ModelRender* model = s_holePool[hole.poolIndex];
+        model->SetPosition(m_position + offset);
+        model->SetRotation(rot);
+        model->SetScale(Vector3(size, size, size));
+        model->Update();
+    }
+}
+
+void Enemy::ReleaseHoles()
+{
+    for (int i = 0; i < m_holeNum; i++)
+    {
+        const int index = m_holes[i].poolIndex;
+        if (index < (int)s_holeUsed.size())
+        {
+            s_holeUsed[index] = false;
+        }
+    }
+    m_holeNum = 0;
 }
 
 void Enemy::SetEnemyType(EnemyType type)
@@ -192,6 +313,11 @@ void Enemy::SetEnemyType(EnemyType type)
     default:
         break;
     }
+    // 「難しい」では、ボスがかたくなる
+    if (m_type == enBoss && GameSettings::GetDifficulty() == GameSettings::enDifficultyHard)
+    {
+        m_hp = HARD_BOSS_HP;
+    }
     // 「神業」では、タンクとボスがかたくなる
     if (GameSettings::IsGod())
     {
@@ -241,6 +367,7 @@ void Enemy::Activate(const Vector3& position, float riseTargetY, const Vector3& 
     m_rotation.SetRotationY(m_facingYawRad);
 
     // 状態を最初に戻す
+    ReleaseHoles();
     m_isActive = true;
     m_isGuard = false;   // 護衛にする時は、この後で SetGuard(true)
     m_wasGuard = false;
@@ -252,6 +379,15 @@ void Enemy::Activate(const Vector3& position, float riseTargetY, const Vector3& 
     m_fallSpeed = 0.0f;
     m_fallTimer = 0.0f;
     m_spinAngle = 0.0f;
+
+    // モデルの位置もすぐ合わせる(スタート待ちの間は Update が動かないので、
+    //  合わせないと、ロード中に作った時の位置(広場のまん中)に凧が見えてしまう)
+    if (IsStart())
+    {
+        m_modelRender.SetPosition(m_position);
+        m_modelRender.SetRotation(m_rotation);
+        m_modelRender.Update();
+    }
 
     // 今の難易度で、速さや浮かぶ時間を決める(ボスは難易度で変えない)
     float level = IsBoss() ? 0.0f : s_difficulty;
@@ -276,6 +412,7 @@ void Enemy::Activate(const Vector3& position, float riseTargetY, const Vector3& 
 void Enemy::Deactivate()
 {
     m_isActive = false;
+    ReleaseHoles();
 }
 
 void Enemy::Damage(int damage)
@@ -400,7 +537,7 @@ void Enemy::Update()
     m_modelRender.SetRotation(m_rotation);
     m_modelRender.Update();
 
-    
+    UpdateHoles();
 }
 
 void Enemy::Move()
@@ -501,6 +638,13 @@ void Enemy::Render(RenderContext& rc)
     }
     m_modelRender.Draw(rc);
 
+    for (int i = 0; i < m_holeNum; i++)
+    {
+        if (m_holes[i].poolIndex < (int)s_holePool.size())
+        {
+            s_holePool[m_holes[i].poolIndex]->Draw(rc);
+        }
+    }
 }
 
 

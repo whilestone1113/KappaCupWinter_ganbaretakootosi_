@@ -1,11 +1,12 @@
 ﻿#pragma once
 
 // 設定画面
-//  ・タイトル画面とゲーム中に Esc(コントローラーは START)で開く
+//  ・タイトル画面とゲーム中に Esc で開く(コントローラーは、タイトル画面は Aボタン、ゲーム中は START)
 //  ・開いている間はゲームが止まる(GameSettings::IsMenuOpen() が true)
 //  ・音量と視点感度を変えられる。閉じた時に settings.ini に保存する
 //  ・ゲーム中に開いた時は「タイトルへ戻る」も選べる
 //  ・「神の羽子板」を解放したら、使う / 使わない も切りかえられる(すぐに反映)
+//  ・「操作方法」「凧図鑑」は別のページで見せる
 //
 //  操作
 //   キーボード     : ↑↓(W S)で選ぶ、←→(A D)で値を変える、Enter/Spaceで決定、Escで閉じる
@@ -36,6 +37,7 @@ private:
         enItemOneShot,          // 神の羽子板 使う / 使わない(「神業」をクリアして解放した時だけ)
         enItemReset,            // 初期設定に戻す
         enItemControls,         // 操作方法(別のページで、キーボードとコントローラーの操作を見せる)
+        enItemZukan,            // 凧図鑑(別のページで、凧の種類と点数を見せる。ロード画面と同じカード)
         enItemTitle,            // タイトルへ戻る(ゲーム中だけ)
         enItemClose,            // 閉じる
         enItemNum
@@ -72,7 +74,13 @@ private:
     FontRender m_controlFont[CONTROL_ROW_NUM][CONTROL_COLUMN_NUM];
     SpriteRender m_controlHeadLine;                // 見出しの下の線
     SpriteRender m_controlRowBack[CONTROL_ROW_NUM];// 1行おきのうすい帯(読みやすくする)
-    FontRender m_controlGuideFont;                 // 「もどる」の案内
+    SpriteRender m_controlGuideImage;   // 「設定にもどる」の案内(画像)
+
+    // ---- 凧図鑑のページ ----
+    //  画像は SpriteGen/make_loading.py で、ロード画面といっしょに作る(kite_zukan.DDS)
+    void SetZukanPage(bool isOpen);         // 凧図鑑のページを開く / 設定にもどる
+    bool m_isZukanPage = false;             // 凧図鑑のページを出しているか
+    SpriteRender m_zukanImage;
 
 private:
     SpriteRender m_background;                   // 画面全体を暗くする
@@ -85,8 +93,9 @@ private:
     FontRender m_titleFont;
     FontRender m_itemFont[enItemNum];
     FontRender m_valueFont[SLIDER_NUM];
-    FontRender m_oneShotValueFont;               // 神の羽子板の「使う」「使わない」
-    FontRender m_guideFont;
+    SpriteRender m_oneShotSwitchOn;              // 神の羽子板の ON / OFF スイッチ(画像は SpriteGen/make_switch.py)
+    SpriteRender m_oneShotSwitchOff;
+    SpriteRender m_guideImage;   // 操作の案内(キーの絵 + 説明。SpriteGen/make_settings_guide.py)
 
     bool  m_isBuilt = false;    // Start で画像などを作り終わったか
     bool  m_isOpen = false;     // 出しているか(閉じている間は何もしない)

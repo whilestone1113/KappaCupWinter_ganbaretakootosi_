@@ -175,6 +175,7 @@ void Ball::UpdateFlying()
             // 黄色い部分(薄い箱)に弾が触れたか調べる
             if (enemy->IsHit(checkPosition, HIT_RADIUS))
             {
+                enemy->AddHole(checkPosition);   // 当たった所に穴(黒いしみ)
                 enemy->Damage(GetDamage());
                 m_isDead = true;
                 return;
