@@ -2,6 +2,7 @@
 #include "SettingsMenu.h"
 #include "GameSettings.h"
 #include "Input.h"
+#include "UiSound.h"
 #include "Game.h"
 
 namespace
@@ -82,11 +83,11 @@ namespace
     const wchar_t* CONTROL_TEXTS[][3] = {
         { L"移動",       L"W A S D",            L"左スティック" },
         { L"視点",       L"マウス",             L"右スティック" },
-        { L"射撃",       L"左クリック",         L"A / RT" },
-        { L"ねらう",     L"右クリック",         L"LB" },
-        { L"ダッシュ",   L"左Shift",            L"B / LT" },
+        { L"射撃",       L"左クリック",         L"A / R2" },
+        { L"ねらう",     L"右クリック",         L"L2" },
+        { L"ダッシュ",   L"左Shift",            L"B / L1" },
         { L"話しかける", L"左クリック / Enter", L"A" },
-        { L"設定画面",   L"Esc",                L"START" },
+        { L"設定画面",   L"Esc",                L"X / START" },
     };
     const float CONTROL_COLUMN_X[] = { -470.0f, -175.0f, 195.0f };   // 列の左はし
     const float CONTROL_HEAD_Y = 285.0f;          // 見出しの中心の高さ
@@ -151,6 +152,7 @@ void SettingsMenu::Open()
     {
         return;
     }
+    UiSound::Play(UiSound::enDecide);
     // すぐにフラグを立てて、このフレームからゲームを止める
     GameSettings::SetMenuOpen(true);
     GameInput::SetMouseLock(false);
@@ -361,6 +363,7 @@ void SettingsMenu::UpdateControlsPage()
     if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonB) || GameInput::IsPadTrigger(enButtonStart)
         || GameInput::IsClickTrigger() || GameInput::IsMenuDecideTrigger() || GameInput::IsPadTrigger(enButtonA))
     {
+        UiSound::Play(UiSound::enCancel);
         SetControlsPage(false);
     }
 }
@@ -432,11 +435,18 @@ void SettingsMenu::Update()
         return;
     }
 
+    const int prevSelected = m_selected;
     UpdateMouse();
     if (m_isOpen == false) { return; }   // マウスで「閉じる」を押した
 
     UpdateKeyAndPad();
     if (m_isOpen == false) { return; }
+
+    // マウス・キー・コントローラーのどれかで、えらんでいる項目が変わった
+    if (m_selected != prevSelected)
+    {
+        UiSound::Play(UiSound::enMove);
+    }
 
     Refresh();
 }
@@ -589,6 +599,12 @@ void SettingsMenu::UpdateMouse()
 
 void SettingsMenu::Decide()
 {
+    // バーの項目は決定しても何も起きない。「閉じる」は Close で、もどる音を鳴らす
+    if (m_selected >= SLIDER_NUM && m_selected != enItemClose)
+    {
+        UiSound::Play(UiSound::enDecide);
+    }
+
     switch (m_selected)
     {
     case enItemOneShot:
@@ -617,6 +633,7 @@ void SettingsMenu::Decide()
 void SettingsMenu::ChangeValue(int item, int step)
 {
     float s = (float)step;
+    const float prevRate = GetValueRate(item);
     switch (item)
     {
     case enItemMasterVolume:
@@ -634,9 +651,16 @@ void SettingsMenu::ChangeValue(int item, int step)
     case enItemOneShot:
         // 左右のどちらでも、使う / 使わない を切りかえる
         GameSettings::SetOneShotOn(GameSettings::IsOneShotOn() == false);
+        UiSound::Play(UiSound::enDecide);
         break;
     default:
         break;
+    }
+
+    // バーの値が変わった時だけ鳴らす(端まで行っている時は鳴らさない)
+    if (GetValueRate(item) != prevRate)
+    {
+        UiSound::Play(UiSound::enMove);
     }
 }
 
@@ -722,6 +746,7 @@ void SettingsMenu::Refresh()
 
 void SettingsMenu::Close()
 {
+    UiSound::Play(UiSound::enCancel);
     GameSettings::Save();
     GameSettings::SetMenuOpen(false);
 

@@ -38,12 +38,30 @@ namespace
     Vector2 s_mouseUIPos = Vector2::Zero;   // マウスの位置(UIの座標。真ん中が0,0、右と上がプラス)
 
     bool s_isPadConnected = false;   // コントローラーがつながっているか
+    bool s_isUsingPad = false;       // 最後に使ったのがコントローラーか
     int  s_padCheckTimer = 0;        // つながっているか調べるまでのフレーム数
 
     bool s_wantLock = false;      // インゲームがマウスを閉じ込めたいか
     bool s_wasLocked = false;     // 前のフレームで閉じ込めていたか
     bool s_wasActive = false;     // 前のフレームでウィンドウが選ばれていたか
     bool s_cursorHidden = false;  // カーソルを消しているか
+
+    // コントローラーを触っているか(スティックは、少しのずれでは反応させない)
+    bool IsPadTouched()
+    {
+        XINPUT_STATE state = {};
+        if (XInputGetState(0, &state) != ERROR_SUCCESS)
+        {
+            return false;
+        }
+        const XINPUT_GAMEPAD& pad = state.Gamepad;
+        const int stickOn = 10000;   // いっぱいに倒して 32767
+        return pad.wButtons != 0
+            || pad.bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD
+            || pad.bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD
+            || abs((int)pad.sThumbLX) > stickOn || abs((int)pad.sThumbLY) > stickOn
+            || abs((int)pad.sThumbRX) > stickOn || abs((int)pad.sThumbRY) > stickOn;
+    }
 
     bool IsDown(int vk)
     {
@@ -175,6 +193,23 @@ namespace GameInput
 
         SetCursorVisible(!lock);
         s_wasLocked = lock;
+
+        // ---- 今、コントローラーで操作しているか ----
+        //  最後に使ったほうにする(マウスは、机のゆれくらいの小さな動きでは切りかえない)
+        bool isKeyMouseUsed = (s_moveKey.x != 0.0f || s_moveKey.y != 0.0f
+            || fabsf(s_mouseDelta.x) + fabsf(s_mouseDelta.y) > 3.0f);
+        for (bool press : s_press)
+        {
+            isKeyMouseUsed = isKeyMouseUsed || press;
+        }
+        if (s_isPadConnected == false || isKeyMouseUsed)
+        {
+            s_isUsingPad = false;
+        }
+        else if (IsPadTouched())
+        {
+            s_isUsingPad = true;
+        }
     }
 
     void SetMouseLock(bool lock)
@@ -196,6 +231,7 @@ namespace GameInput
 
     // ---- 設定画面などのメニュー用 ----
     bool IsPadConnected() { return s_isPadConnected; }
+    bool IsUsingPad() { return s_isUsingPad; }
 
     bool IsPadTrigger(EnButton button)
     {

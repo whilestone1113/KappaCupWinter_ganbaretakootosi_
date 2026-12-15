@@ -4,12 +4,33 @@
 #include "Game.h"
 #include "Input.h"
 #include "GameSettings.h"
+#include "Enemy.h"
+#include "Ball.h"
+#include "TrajectoryLine.h"
 
 // マウスの標準の感度(1ピクセル動かした時に回る角度・度)。設定画面の「マウス感度」を掛ける
 static const float MOUSE_SENSITIVITY = 0.12f;
 // 右スティックの標準の感度(いっぱいに倒した時、1フレームで回る角度・度)。設定画面の「パッド感度」を掛ける
 static const float PAD_SENSITIVITY_YAW = 6.0f;
 static const float PAD_SENSITIVITY_PITCH = 5.0f;
+
+// ADS中(のぞいている間)の感度(ふつうの何倍か)。コントローラーは、マウスよりほんの少しゆっくりにする
+static const float ADS_SENSITIVITY_RATE = 0.5f;
+static const float PAD_ADS_SENSITIVITY_RATE = 0.42f;
+
+// ---- エイムアシスト(コントローラーで操作している時だけ) ----
+//  1. 照準が凧の近くにある間は、視点がゆっくりになる(通りすぎにくい)
+//  2. 凧に当たる向きへ、視点を少しだけ引きよせる
+//  弱める・強める時は、ここの数字を変える(ASSIST_SLOW_RATE = 1.0、ASSIST_PULL_RATE = 0.0 で、アシストなし)
+static const float ASSIST_RANGE_DEG = 2.5f;        // 凧の見た目の大きさより、何度外まで効くか
+static const float ASSIST_RANGE_ADS_DEG = 1.5f;    // 〃(ADS中。ズームしているのでせまく)
+static const float ASSIST_SLOW_RATE = 0.5f;        // 凧のまん中をねらっている時の、視点の速さ(ふつうの何倍か)
+static const float ASSIST_PULL_RATE = 0.08f;       // 1フレームで、残りの角度の何割を引きよせるか
+static const float ASSIST_PULL_MAX_DEG = 0.3f;     // 1フレームに引きよせる角度の上限
+static const float ASSIST_HOLD_TIME = 0.4f;        // スティックをはなしてから、引きよせが続く時間(秒)
+static const float ASSIST_MIN_Y = -1200.0f;        // これより下(雲海の中)の、見えない凧には効かない
+
+static const float DEG_PER_RAD = 180.0f / 3.14159265f;
 
 
 
@@ -73,6 +94,74 @@ bool GameCamera::Start()
 
 	return true;
 }
+bool GameCamera::FindAimAssistTarget(Vector3& aimDir, float& strength) const
+{
+	const Vector3 look = GetLookDirection();
+	Vector3 eye = m_player->GetPosition();
+	eye.y += 80.0f;
+	eye += m_toCameraPos;
+
+	const bool isAds = m_player->IsAds();
+	const bool isHitscan = m_player->HasAbility(Player::enAbility_Hitscan);
+	const float rangeDeg = ASSIST_RANGE_DEG + (ASSIST_RANGE_ADS_DEG - ASSIST_RANGE_DEG) * m_player->GetAdsRate();
+
+	strength = 0.0f;
+	Vector3 targetPos;
+	for (const Enemy* enemy : Enemy::GetList())
+	{
+		// 紫の凧は、当てると減点なのでねらわない
+		if (enemy->IsAlive() == false || enemy->IsPurple())
+		{
+			continue;
+		}
+		const Vector3 center = enemy->GetBodyCenter();
+		if (center.y < ASSIST_MIN_Y)
+		{
+			continue;
+		}
+		const float distance = (center - eye).Length();
+		if (distance < Ball::SPAWN_DISTANCE * 2.0f)
+		{
+			continue;
+		}
+
+		// 弾が当たる向き。届くまでに凧が動く分と、弾が落ちる分だけずらす(Ball と同じ計算)
+		//  (即着弾の能力の時は、まっすぐすぐ届くので、そのまま)
+		Vector3 aimPos = center;
+		if (isHitscan == false)
+		{
+			const float time = (distance - Ball::SPAWN_DISTANCE) / Ball::GetSpeed(isAds);
+			if (time > Ball::LIFE_TIME)
+			{
+				continue;   // 弾が届かない
+			}
+			aimPos += enemy->GetVelocity() * time;
+			aimPos.y += 0.5f * Ball::GetGravity(isAds) * time * (time + Ball::DELTA_TIME) - Ball::HIT_OFFSET_Y;
+		}
+		Vector3 dir = aimPos - eye;
+		dir.Normalize();
+
+		// 今の向きから何度ずれているか。範囲のはしで 0.0、ぴったりで 1.0
+		const float angleDeg = acosf(fmaxf(-1.0f, fminf(1.0f, look.Dot(dir)))) * DEG_PER_RAD;
+		const float sizeDeg = atanf(enemy->GetBodyHalfHeight() / distance) * DEG_PER_RAD;
+		const float rate = 1.0f - angleDeg / (sizeDeg + rangeDeg);
+		if (rate > strength)
+		{
+			strength = rate;
+			aimDir = dir;
+			targetPos = center;
+		}
+	}
+	if (strength <= 0.0f)
+	{
+		return false;
+	}
+
+	// 崖や屋台の向こうで見えない凧には効かない
+	Vector3 hitPos;
+	return TrajectoryLine::RayTestStage(eye, targetPos, hitPos) == false;
+}
+
 void GameCamera::Update()
 {
 	// 設定画面が開いている間と、スタート待ち(カウントダウン中)は、マウスやスティックで視点を動かさない
@@ -98,6 +187,21 @@ void GameCamera::Update()
 	Vector2 mouse = GameInput::GetMouseDelta();
 	float mouseSens = MOUSE_SENSITIVITY * GameSettings::GetMouseSensitivity();
 	float padSens = GameSettings::GetPadSensitivity();
+	//ADS中(ズーム中)は、視点がゆっくり動くようにする(遠くを狙いやすく)
+	const float adsRate = m_player->GetAdsRate();
+	mouseSens *= 1.0f + (ADS_SENSITIVITY_RATE - 1.0f) * adsRate;
+	padSens *= 1.0f + (PAD_ADS_SENSITIVITY_RATE - 1.0f) * adsRate;
+
+	//エイムアシスト: 凧の近くをねらっている間は、スティックの視点をゆっくりにする
+	Vector3 assistDir;
+	float assistStrength = 0.0f;
+	const bool isAssist = GameInput::IsUsingPad() && GameSettings::IsGameStopped() == false
+		&& FindAimAssistTarget(assistDir, assistStrength);
+	if (isAssist)
+	{
+		padSens *= 1.0f + (ASSIST_SLOW_RATE - 1.0f) * assistStrength;
+	}
+
 	float yawDeg = PAD_SENSITIVITY_YAW * padSens * x + mouse.x * mouseSens;     //左右感度
 	float pitchDeg = PAD_SENSITIVITY_PITCH * padSens * y - mouse.y * mouseSens; //上下感度
 	if (isStopped)
@@ -105,12 +209,6 @@ void GameCamera::Update()
 		yawDeg = 0.0f;
 		pitchDeg = 0.0f;
 	}
-
-	//ADS中(ズーム中)は、視点がゆっくり動くようにする(遠くを狙いやすく)
-	const float ADS_SENSITIVITY_RATE = 0.5f;
-	float sens = 1.0f + (ADS_SENSITIVITY_RATE - 1.0f) * m_player->GetAdsRate();
-	yawDeg *= sens;
-	pitchDeg *= sens;
 
 	//Y軸周りの回転
 	Quaternion qRot;
@@ -122,6 +220,28 @@ void GameCamera::Update()
 	axisX.Normalize();
 	qRot.SetRotationDeg(axisX, pitchDeg);
 	qRot.Apply(m_toCameraPos);
+
+	//エイムアシスト: 弾が当たる向きへ、少しだけ引きよせる
+	//  何もしていないのに視点が動かないよう、スティックを動かしている間(と、はなした少しあと)と、ADS中だけ
+	if (x != 0.0f || y != 0.0f || m_player->IsAds())
+	{
+		m_aimAssistTimer = ASSIST_HOLD_TIME;
+	}
+	else if (m_aimAssistTimer > 0.0f)
+	{
+		m_aimAssistTimer -= 1.0f / 60.0f;
+	}
+	if (isAssist && m_aimAssistTimer > 0.0f)
+	{
+		const Vector3 look = GetLookDirection();
+		const float angleDeg = acosf(fmaxf(-1.0f, fminf(1.0f, look.Dot(assistDir)))) * DEG_PER_RAD;
+		if (angleDeg > 0.01f)
+		{
+			const float pullDeg = fminf(angleDeg * ASSIST_PULL_RATE, ASSIST_PULL_MAX_DEG);
+			SetLookDirection(look + (assistDir - look) * (pullDeg / angleDeg));
+		}
+	}
+
 	//カメラの回転の上限をチェックする。
 	//注視点から視点までのベクトルを正規化する。
 	//正規化すると、ベクトルの大きさが１になる。

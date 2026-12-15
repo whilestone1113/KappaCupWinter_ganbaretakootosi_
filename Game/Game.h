@@ -83,6 +83,8 @@ private:
     bool       m_isTimeUp = false;     // 0になったらtrue
     FontRender m_timerFont;            // 時間の表示
     FontRender m_difficultyFont;       // 左上の「難易度　難しい」(今どの難易度で遊んでいるか)
+    SpriteRender m_settingsIcon;       // 左上の設定の歯車(上に難易度を書く。「ESC / X」で設定画面を開けることを見せる)
+    bool CanOpenSettings() const;      // 今、設定画面を開けるか
     bool m_shownOneShotOn = false;     // 左上の表示に「神の羽子板」を書いているか
     void UpdateDifficultyFont();       // 左上の難易度の表示を作る(設定画面で神の羽子板を切りかえた時も)
 

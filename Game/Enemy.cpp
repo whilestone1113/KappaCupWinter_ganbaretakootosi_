@@ -361,6 +361,7 @@ void Enemy::Activate(const Vector3& position, float riseTargetY, const Vector3& 
 {
     // 崖下(谷)から湧くので、高さの制限はなし
     m_position = position;
+    m_velocity = Vector3::Zero;
     m_basePosition = position;
     m_riseTargetY = riseTargetY;
     FaceTo(faceTarget);
@@ -516,7 +517,9 @@ void Enemy::Update()
             break;
         }
 
+        const Vector3 prevPosition = m_position;
         Move();
+        m_velocity = (m_position - prevPosition) * (1.0f / deltaTime);
     }
     else
     {

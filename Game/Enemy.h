@@ -56,6 +56,11 @@ public:
     }
 
     const Vector3& GetPosition() const { return m_position; }
+    // 黄色い部分(当たり判定の箱)のまん中と、縦の大きさの半分。動いている速さ(cm/秒)
+    //  (コントローラーのエイムアシスト(GameCamera)が使う)
+    Vector3 GetBodyCenter() const { return m_position + m_bodyOffset; }
+    float GetBodyHalfHeight() const { return m_bodyHalf.y; }
+    const Vector3& GetVelocity() const { return m_velocity; }
     float GetHitRadius() const { return m_hitRadius; }
     bool IsHit(const Vector3& point, float radius) const;   
     // start → end の線が、黄色い部分(薄い箱)を通るか(予測線が凧の後ろに隠れるかを調べる)
@@ -186,6 +191,7 @@ private:
     float      m_scale = 1.0f;
 
     Vector3 m_position;
+    Vector3 m_velocity = Vector3::Zero;   // 動いている速さ(cm/秒)
     Vector3 m_basePosition;     // 動きの中心位置
     Quaternion m_rotation;
 

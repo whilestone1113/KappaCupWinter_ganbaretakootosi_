@@ -32,6 +32,8 @@ namespace GameInput
 
     // 本物のコントローラーがつながっているか
     bool IsPadConnected();
+    // 今、コントローラーで操作しているか(最後に使ったのが、キーボード・マウスではなくコントローラーか)
+    bool IsUsingPad();
     // コントローラーのボタンを押した瞬間か。コントローラーがつながっていない時は必ず false
     // (つながっていない時、エンジンはキーボードをボタン扱いする。例: Enter = START)
     bool IsPadTrigger(EnButton button);

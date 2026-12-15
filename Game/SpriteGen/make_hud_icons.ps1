@@ -1,7 +1,7 @@
 ﻿# 画面右下の HUD アイコンを作る
 #   powershell -ExecutionPolicy Bypass -File Game/SpriteGen/make_hud_icons.ps1
 # 出力: Game/Assets/sprite/icon_defeat.DDS  撃破数(黄色い丸に、凧が墜落する絵)  256x256
-#       Game/Assets/sprite/icon_ads.DDS     覗く(のぞき目のマーク + 「覗く」「右クリック・R3」) 320x336
+#       Game/Assets/sprite/icon_ads.DDS     覗く(のぞき目のマーク + 「覗く」「右クリック・L2」) 320x336
 #       Game/SpriteGen/icon_defeat_preview.png, icon_ads_preview.png (確認用)
 # ※このファイルは UTF-8(BOM付き)で保存すること(BOMがないと日本語がこわれて動かない)
 param([string]$outDir = "", [string]$previewDir = "")
@@ -184,7 +184,7 @@ public static class HudIcons
 
                 // 文字
                 OutlinedText(g, "覗く", CX, 4, 40);
-                OutlinedText(g, "右クリック・R3", CX, H - 60, 34);
+                OutlinedText(g, "右クリック・L2", CX, H - 60, 34);
             }
             Save(bmp, ddsPath, pngPath);
         }

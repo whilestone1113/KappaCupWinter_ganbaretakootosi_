@@ -1,9 +1,11 @@
 # タイトル画面の下の操作案内(キーの絵 + 説明)の画像を作る
 #   python Game/SpriteGen/make_title_guide.py
-# 出力: Game/Assets/sprite/title_guide.DDS          … 難易度 + 設定
-#       Game/Assets/sprite/title_guide_oneshot.DDS  … 難易度 + 神の羽子板 + 設定(神の羽子板を解放した後)
+# 出力: Game/Assets/sprite/title_guide.DDS     … えらぶ + 決定
+#       Game/Assets/sprite/title_settings.DDS  … 左上の設定ボタン(灰色の歯車 + 下にボタンの絵)
+#       Game/Assets/sprite/title_settings_on.DDS … 同じボタンの、カーソルが合っている時(歯車の輪郭が赤い)
 #       Game/SpriteGen/title_guide_preview.png (確認用)
 # (前は筆文字で「A D / 十字キー : 難易度をえらぶ」などと書いていたが、英字が読みにくいので絵にした)
+import math
 import os
 
 from PIL import Image, ImageDraw, ImageFont
@@ -100,8 +102,8 @@ def draw_mouse(d, x, which):
     return x0 + w
 
 
-def draw_pad(d, x, horizontal):
-    """十字キーの絵(使う向きを朱色に)。右はしの x を返す"""
+def draw_pad(d, x, direction):
+    """十字キーの絵。direction = "h"(左右) / "v"(上下) / "all"(使う向きを朱色に)。右はしの x を返す"""
     s = SS
     size = KEY_H + 4
     cx, cy = x + size / 2, H / 2
@@ -113,11 +115,11 @@ def draw_pad(d, x, horizontal):
         d.rounded_rectangle([(cx - t) * s, (cy - arm + dy) * s, (cx + t) * s, (cy + arm + dy) * s], radius=3 * s, fill=col)
     # 使う向き
     m = 3
-    if horizontal:
+    if direction in ("h", "all"):
         for sx in (-1, 1):
             a, b = cx + sx * (t + 2), cx + sx * (arm - m)
             d.rectangle([min(a, b) * s, (cy - t + m) * s, max(a, b) * s, (cy + t - m) * s], fill=PAD_ON)
-    else:
+    if direction in ("v", "all"):
         for sy in (-1, 1):
             a, b = cy + sy * (t + 2), cy + sy * (arm - m)
             d.rectangle([(cx - t + m) * s, min(a, b) * s, (cx + t - m) * s, max(a, b) * s], fill=PAD_ON)
@@ -140,7 +142,7 @@ def draw_label(d, x, text, f):
 
 
 def build(items):
-    """items: [ (キーの並び, 説明) ]。キーの並びは "key:A" / "pad:h" / "pad:v" / "/" """
+    """items: [ (キーの並び, 説明) ]。キーの並びは "key:A" / "pad:h" / "pad:v" / "pad:all" / "/" """
     key_f = font(KEY_FONT, 20, 800)
     small_key_f = font(KEY_FONT, 15, 800)
     label_f = font(LABEL_FONT, 30)
@@ -155,7 +157,7 @@ def build(items):
                 if k == "/":
                     x = draw_slash(d, x, slash_f)
                 elif k.startswith("pad:"):
-                    x = draw_pad(d, x, k == "pad:h") + GAP_KEY
+                    x = draw_pad(d, x, k[4:]) + GAP_KEY
                 elif k.startswith("btn:"):
                     x = draw_button(d, x, k[4:], key_f) + GAP_KEY
                 elif k.startswith("mouse:"):
@@ -177,19 +179,78 @@ def build(items):
     return img.resize((width, H), Image.LANCZOS)
 
 
-def main():
-    difficulty = (["key:A", "key:D", "/", "pad:h"], "難易度をえらぶ")
-    oneshot = (["key:W", "key:S", "/", "pad:v"], "神の羽子板")
-    settings = (["key:ESC", "/", "btn:A"], "設定")   # コントローラーは Aボタンで設定(はじめるは START)
-    basic = build([difficulty, settings])
-    full = build([difficulty, oneshot, settings])
-    save_dds(basic, os.path.join(OUT_DIR, "title_guide.DDS"))
-    save_dds(full, os.path.join(OUT_DIR, "title_guide_oneshot.DDS"))
-    print("sizes", basic.size, full.size)
+GEAR_W, GEAR_H = 160, 160                # 設定ボタンの画像の大きさ
+GEAR_FACE = (138, 140, 144, 255)         # 歯車の灰色
+GEAR_EDGE = (44, 44, 48, 255)            # 歯車のふち(明るい背景でも暗い背景でも見えるように)
 
-    prev = Image.new("RGBA", (full.size[0] + 40, H * 2 + 60), (196, 200, 206, 255))
-    prev.alpha_composite(basic, (20, 20))
-    prev.alpha_composite(full, (20, H + 40))
+GEAR_EDGE_ON = (214, 38, 24, 255)        # カーソルが合っている時のふち(赤)
+
+
+def build_settings(selected=False):
+    """左上の設定ボタン(灰色の歯車。下に「ESC / X」)。selected = カーソルが合っている時(輪郭を赤く、太く)"""
+    s = SS
+    img = Image.new("RGBA", (GEAR_W * s, GEAR_H * s), (0, 0, 0, 0))
+    cx, cy = GEAR_W / 2, 50
+
+    # 歯車の形(歯8つ + 真ん中の穴)。grow の分だけ太らせると、ふちになる
+    def gear_mask(grow):
+        m = Image.new("L", img.size, 0)
+        d = ImageDraw.Draw(m)
+        for i in range(8):
+            a = math.radians(i * 45 + 22.5)
+            c, n = math.cos(a), math.sin(a)
+            pts = []
+            for u, v in ((24, -11 - grow), (42 + grow, -7 - grow), (42 + grow, 7 + grow), (24, 11 + grow)):
+                pts.append(((cx + u * c - v * n) * s, (cy + u * n + v * c) * s))
+            d.polygon(pts, fill=255)
+        r = 32 + grow
+        d.ellipse([(cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s], fill=255)
+        r = 14 - grow
+        d.ellipse([(cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s], fill=0)
+        return m
+
+    if selected:
+        img.paste(GEAR_EDGE_ON, (0, 0), gear_mask(7))
+    else:
+        img.paste(GEAR_EDGE, (0, 0), gear_mask(3))
+    img.paste(GEAR_FACE, (0, 0), gear_mask(0))
+
+    # 下のボタンの絵(下の操作案内と同じ部品。高さ H の帯にかいてから貼る)
+    key_f = font(KEY_FONT, 20, 800)
+    small_key_f = font(KEY_FONT, 15, 800)
+    slash_f = font(KEY_FONT, 24, 500)
+
+    def run(d, x):
+        x = draw_key(d, x, "ESC", small_key_f) + GAP_KEY
+        x = draw_slash(d, x, slash_f)
+        return draw_button(d, x, "X", key_f)
+
+    strip = Image.new("RGBA", (GEAR_W * s, H * s), (0, 0, 0, 0))
+    width = run(ImageDraw.Draw(strip), 0)
+    strip = Image.new("RGBA", strip.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(strip)
+    left = (GEAR_W - width) / 2
+    d.rounded_rectangle([(left - 14) * s, 6 * s, (left + width + 14) * s, (H - 6) * s], radius=26 * s, fill=BAND)
+    run(d, left)
+    img.alpha_composite(strip, (0, (GEAR_H - H) * s))
+    return img.resize((GEAR_W, GEAR_H), Image.LANCZOS)
+
+
+def main():
+    select = (["key:W", "key:A", "key:S", "key:D", "/", "pad:all"], "えらぶ")
+    decide = (["mouse:left", "key:Enter", "/", "btn:A"], "決定")
+    guide = build([select, decide])
+    gear = build_settings()
+    gear_on = build_settings(selected=True)
+    save_dds(guide, os.path.join(OUT_DIR, "title_guide.DDS"))
+    save_dds(gear, os.path.join(OUT_DIR, "title_settings.DDS"))
+    save_dds(gear_on, os.path.join(OUT_DIR, "title_settings_on.DDS"))
+    print("sizes", guide.size, gear.size)      # 大きさが変わったら、Title.cpp の KEY_GUIDE_WIDTH も直す
+
+    prev = Image.new("RGBA", (guide.size[0] + 40, H + 60 + GEAR_H), (196, 200, 206, 255))
+    prev.alpha_composite(guide, (20, 20))
+    prev.alpha_composite(gear, (20, H + 40))
+    prev.alpha_composite(gear_on, (200, H + 40))
     prev.convert("RGB").save(OUT_PREVIEW)
 
 

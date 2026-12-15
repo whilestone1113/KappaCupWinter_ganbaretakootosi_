@@ -6,6 +6,7 @@
 #include "Enemy.h"
 #include "Input.h"
 #include "sound/SoundSource.h"
+#include "UiSound.h"
 #include "GameSettings.h"
 
 namespace
@@ -409,6 +410,7 @@ void Result::Update()
         m_timer += deltaTime;
         if (isInput)
         {
+            UiSound::Play(UiSound::enDecide);
             // ロード画面を出してから、タイトルへ(タイトルの背景の読み込みで止まるため)
             NewGO<TitleLoading>(10, TitleLoading::NAME);
             DeleteGO(this);

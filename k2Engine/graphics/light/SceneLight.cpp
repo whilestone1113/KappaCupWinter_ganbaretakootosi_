@@ -31,9 +31,11 @@ namespace nsK2Engine {
         m_light.directionalLight[0].color.y = 1.2f;
         m_light.directionalLight[0].color.z = 1.2f;
 
-        m_light.directionalLight[0].direction.x = 1.0f;
-        m_light.directionalLight[0].direction.y = -1.0f;
-        m_light.directionalLight[0].direction.z = -1.0f;
+        // ‹ó‚ÌŠG(sky_day_cube.dds)‚Ì‘¾—z(+XE+Z ‚Ì‹ó)‚©‚çA’J(-X)‚Ì‚Ù‚¤‚ÖÆ‚ç‚·B
+        // (x ‚ð + ‚É‚·‚é‚Æ’J‚Ì‰œ‚©‚ç‚Ì‹tŒõ‚É‚È‚èAƒvƒŒƒCƒ„[‚©‚çŒ©‚½‘ú‚ªˆÃ‚­‚È‚é)
+        m_light.directionalLight[0].direction.x = -1.0f;
+        m_light.directionalLight[0].direction.y = -0.9f;
+        m_light.directionalLight[0].direction.z = -0.8f;
         m_light.directionalLight[0].direction.Normalize();
         m_light.directionalLight[0].castShadow = true;
 
@@ -58,9 +60,9 @@ namespace nsK2Engine {
         m_light.directionalLight[2].direction.z = 1.0f;
         m_light.directionalLight[2].direction.Normalize();*/
 
-        m_light.ambinetLight.x = 0.1f;
-        m_light.ambinetLight.y = 0.1f;
-        m_light.ambinetLight.z = 0.1f;
+        m_light.ambinetLight.x = 0.16f;
+        m_light.ambinetLight.y = 0.16f;
+        m_light.ambinetLight.z = 0.16f;
         m_light.eyePos = g_camera3D->GetPosition();
         m_light.numPointLight = 0;
 

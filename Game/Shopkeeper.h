@@ -11,7 +11,7 @@ class GameCamera;
 //  ・会話の最後に「試し打ちしていくかい？」と聞く(する / すぐ本番へ)
 //    (「難しい」「神業」の時は聞かずに、すぐ本番へ)
 //  ・会話が終わったら、画面を暗くして崖の前(ゲームをする所)へ移動する
-//  ・試し打ちをえらんだ時は、崖の前で凧を3つ落とすまで練習する(Enter / Y で、とちゅうでも終われる)
+//  ・試し打ちをえらんだ時は、崖の前で凧を5つ落とすまで練習する(Enter / Y で、とちゅうでも終われる)
 //    → 「チュートリアルを終えますか？」と聞く。「はい」なら本番へ
 //    → 「いいえ」なら、そのまま自由に練習。店主に話しかけたら本番へ
 //  ・そのあと Loading が「3・2・1・スタート！」を始める
@@ -32,6 +32,9 @@ public:
     bool IsBeforeTalk() const { return m_state == enState_Wait || m_state == enState_Walk; }
     // 店主がいて、まだ話しかけていないか(この間は、残り時間と得点を出さない。Game / Player が見る)
     static bool IsWaitingFirstTalk();
+    // 店主がいて、設定画面を開いてよい場面か(歩いている間・会話中・試し打ち中)
+    //  ロード中、画面を暗くしている間、カウントダウンからあとは false
+    static bool CanOpenSettings();
 
 private:
     enum EnState
@@ -65,7 +68,9 @@ private:
     void UpdateChoiceInput();            // 左右で答えをえらぶ
     void SetChoiceTexts(const wchar_t* left, const wchar_t* right); // 答えの文字を変える
     void SetChoice(int index);           // えらんでいる答えを変える(0 = 左、1 = 右)
-    void SetBoxText(const wchar_t* text); // 会話の箱に、文を全部いっぺんに出す
+    void SetBoxText(const wchar_t* text); // 会話の箱に、会話のほかの文(質問・ひとこと)を出し始める
+    void AdvanceText(const wchar_t* text); // 文を1文字ずつ出す(「ピッ」と鳴らしながら)
+    void ShowText(const wchar_t* text);  // 今出ている文字数(m_shownChars)までの文を、箱に出す
     void UpdateHeadMark();               // 頭の上の「▼」
     void UpdateModelMotion();            // 息をしているような動き、しゃべる時のはね
     void SetLine(int index);             // 会話の index 番目の文を出し始める
@@ -100,6 +105,8 @@ private:
     std::vector<const wchar_t*> m_lines; // 今回の会話(難易度で少し変わる)
     int   m_lineIndex = 0;              // 今の文の番号
     float m_shownChars = 0.0f;          // 今、何文字目まで出ているか(1文字ずつ出す)
+    float m_talkSoundTimer = 0.0f;      // 次に「ピッ」と鳴らせるまでの時間
+    const wchar_t* m_boxText = L"";     // 会話のほかの文(質問・ひとこと)
     wchar_t m_textBuffer[128] = {};
 
     // 試し打ちするかの答え(会話の箱の中に、横にならべる)
@@ -107,14 +114,13 @@ private:
     FontRender   m_choiceFonts[CHOICE_NUM];
     const wchar_t* m_choiceTexts[CHOICE_NUM] = {};   // 今の答えの文字(「試し打ちする / すぐ本番へ」か「はい / いいえ」)
     SpriteRender m_choiceCursor;        // えらんでいる答えの後ろの、金色の帯
-    FontRender   m_choiceArrowFonts[2]; // えらんでいる答えの左右の「＜」「＞」
-    FontRender   m_choiceHintFont;      // 「えらぶ：Aキー・Dキー ／ 十字キー　決定：クリック・Enter ／ Aボタン」
+    SpriteRender m_choiceGuide;         // 操作の案内(キーの絵 + 「えらぶ」「決定」)
     int   m_choice = 0;                 // 0 = 試し打ちする、1 = すぐ本番へ
     bool  m_isPractice = false;         // 試し打ちをえらんだか
     bool  m_isStickNeutral = true;      // スティックを真ん中に戻したか(倒しっぱなしで何回も動かないように)
 
     // 試し打ち中の案内(画面の上)
-    FontRender m_practiceFont;          // 「試し打ち　凧を3つ落としてみよう　1 / 3」
+    FontRender m_practiceFont;          // 「試し打ち　凧を5つ落としてみよう　1 / 5」
     FontRender m_practiceSkipFont;      // 「Enter / Yボタン で本番へ」
     float m_practiceEndTimer = 0.0f;    // 試し打ちおしまいの、店主のひとことを出しておく時間
 

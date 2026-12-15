@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <random>
+#include "Bgm.h"
 
 class MainMap;
 
@@ -20,8 +21,8 @@ public:
 	void Render(RenderContext& rc);
 
 private:
-	static constexpr int LOAD_STEP_NUM = 4;
-	int  m_loadStep = 0;              // 読み込みの段(0:音と設定 1:マップ 2:空と凧 3:文字)
+	static constexpr int LOAD_STEP_NUM = 5;
+	int  m_loadStep = 0;              // 読み込みの段(0:音と設定・タイトルの曲 1:ゲームの曲 2:マップ 3:空と凧 4:文字)
 	void InitUi();                    // 文字などを作る(読み込みの最後)
 
 	// ---- 背景の 3D(崖と、上がっていく凧) ----
@@ -48,12 +49,31 @@ private:
 	FontRender m_subTitleFont;        // 「がんばれ」
 	FontRender m_titleFont;           // 「凧落とし」
 	FontRender m_stampFont;           // ハンコの文字「冬」
-	FontRender m_guideFont;           // 「Aボタン / クリックで はじめる」(点滅)
 	SpriteRender m_keyGuide;          // 下の操作案内(キーの絵 + 説明。SpriteGen/make_title_guide.py)
+
+	// ---- カーソル(上下左右で、えらぶ所を動かす) ----
+	//  設定(左上) ─ 難易度 ─ 神の羽子板(解放した後だけ) ─ ギャラリー(左下)・やめる(右下)
+	enum EnFocus
+	{
+		enFocusNone = -1,             // (マウスがどこにも乗っていない)
+		enFocusSettings,
+		enFocusDifficulty,
+		enFocusOneShot,
+		enFocusGallery,
+		enFocusQuit,
+	};
+	void UpdateFocus();               // 上下左右・マウスで、カーソルと難易度を動かす
+	void SetFocus(EnFocus focus);     // カーソルを動かして、見た目を合わせる
+	EnFocus FindMouseFocus() const;   // マウスが乗っている所
+	void DecideFocus(EnFocus focus);  // その所を決定する
+	void OpenSettings();
+	void LockDirection();             // 今たおしている向きは、はなすまで反応させない(画面を切りかえる時)
+	EnFocus m_focus = enFocusDifficulty;
+	EnFocus m_mouseFocus = enFocusNone;   // 前のフレームで、マウスが乗っていた所
 
 	// ---- 難易度えらび(かんたん / 難しい / 神業) ----
 	//  「神業」は、「難しい」で10000点以上とるまで「？？？」でえらべない
-	void UpdateDifficultySelect();    // 入力で難易度をえらぶ
+	void UpdateDifficultySelect(bool left, bool right);   // 入力で難易度をえらぶ(left・right = 押した瞬間か)
 	void ApplyDifficultyLook();       // えらんでいる方を目立たせる
 	static constexpr int DIFFICULTY_NUM = 3;
 	FontRender m_difficultyFonts[DIFFICULTY_NUM];   // 「かんたん」「難しい」「神業」
@@ -64,13 +84,13 @@ private:
 	bool m_prevRight = false;
 
 	// ---- 神の羽子板(「神業」をクリアすると出てくる。使う / 使わない を切りかえる) ----
-	void UpdateOneShotToggle();       // 入力(W S / ↑ ↓ / 十字キー上下 / クリック)で切りかえる
+	void ToggleOneShot();             // 切りかえる(カーソルを合わせて決定、またはクリック)
 	void ApplyOneShotLook();
+	void UpdateOneShotGlow();         // 文字のふちを、金色にゆっくり光らせる
 	FontRender m_oneShotFont;         // 「神の羽子板(一撃・能力ぜんぶ)」(右に ON / OFF スイッチ)
 	SpriteRender m_oneShotSwitchOn;   // ON / OFF スイッチ(設定画面と同じ画像。SpriteGen/make_switch.py)
 	SpriteRender m_oneShotSwitchOff;
 	bool m_shownOneShotOn = false;    // 今の表示が「使う」か(設定画面で切りかえた時に、表示を合わせる)
-	bool m_isOneShotHover = false;    // マウスが乗っているか(乗っている時のクリックは、スタートではなく切りかえ)
 	bool m_prevUp = false;
 	bool m_prevDown = false;
 
@@ -87,14 +107,37 @@ private:
 	FontRender m_confirmInfoFont;     // 難易度の説明
 	FontRender m_confirmYesFont;      // 「はい」
 	FontRender m_confirmNoFont;       // 「いいえ」
-	FontRender m_confirmGuideFont;    // 操作の案内
+	SpriteRender m_confirmGuide;      // 操作の案内(キーの絵 + 説明)
+
+	// ---- 設定ボタン(左上の歯車) ----
+	void ApplySettingsLook();         // カーソルが合っている時は、少し大きく(輪郭の赤い絵にかえるのは Render)
+	SpriteRender m_settingsButtonOn;  // カーソルが合っている時(歯車の輪郭が赤い)
+	SpriteRender m_settingsButton;    // 灰色の歯車 + 下に「ESC / X」
 
 	// ---- やめるボタン(右下) ----
-	void UpdateQuitHover();           // マウスが乗っているか調べる
-	void ApplyQuitLook();             // 乗っている時は目立たせる
+	void ApplyQuitLook();             // カーソルが合っている時は目立たせる
 	void QuitGame();                  // ゲームを終わる
 	FontRender m_quitFont;            // 「やめる」
-	bool m_isQuitHover = false;       // マウスが乗っているか
 
-	float m_timer = 0.0f;             // 案内の点滅用
+	// ---- ギャラリー(左下のボタン、またはコントローラーの Yボタンで開く) ----
+	//  BGM が Audiostock(オーディオストック)の曲、メニューの効果音が 効果音ラボ の音であることを出す(見るだけ。再生はできない)
+	void ApplyGalleryButtonLook();
+	void OpenGallery();
+	void CloseGallery();              // 閉じる
+	void UpdateGallery();             // もどる
+	void ApplyGalleryBackLook();      // 「もどる」の見た目(マウスが乗っている時は目立たせる)
+	static constexpr int GALLERY_TRACK_NUM = Bgm::enBgmNum;
+	FontRender m_galleryButtonFont;   // 「ギャラリー」(左下)
+	bool m_isGallery = false;         // ギャラリーを出しているか
+	bool m_isGalleryBackHover = false;   // 「もどる」に、マウスが乗っているか
+	SpriteRender m_galleryBack;       // わく(和紙っぽいクリーム色。後ろのうす暗くするのは m_confirmVeil を使う)
+	FontRender m_galleryTitleFont;    // 「ギャラリー」
+	FontRender m_galleryTrackFonts[GALLERY_TRACK_NUM];   // 曲の名前
+	FontRender m_galleryInfoFonts[GALLERY_TRACK_NUM];    // 「作品番号 ○○」(曲の名前の右)
+	FontRender m_galleryCreditFont;   // 「BGM：Audiostock(オーディオストック)」
+	FontRender m_gallerySeCreditFont; // 「メニューの効果音：効果音ラボ」
+	FontRender m_galleryBackFont;     // 「もどる」
+	SpriteRender m_galleryGuide;      // 操作の案内(キーの絵 + 「戻る」)
+
+	float m_timer = 0.0f;             // 背景の凧とカメラのゆれ用
 };

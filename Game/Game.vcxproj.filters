@@ -21,6 +21,8 @@
     <ClCompile Include="TrajectoryLine.cpp" />
     <ClCompile Include="Enemy.cpp" />
     <ClCompile Include="Title.cpp" />
+    <ClCompile Include="Bgm.cpp" />
+    <ClCompile Include="UiSound.cpp" />
     <ClCompile Include="GameSettings.cpp" />
     <ClCompile Include="SettingsMenu.cpp" />
     <ClCompile Include="PowerUpEffect.cpp" />
@@ -42,6 +44,8 @@
     <ClInclude Include="TrajectoryLine.h" />
     <ClInclude Include="Enemy.h" />
     <ClInclude Include="Title.h" />
+    <ClInclude Include="Bgm.h" />
+    <ClInclude Include="UiSound.h" />
     <ClInclude Include="GameSettings.h" />
     <ClInclude Include="SettingsMenu.h" />
     <ClInclude Include="PowerUpEffect.h" />

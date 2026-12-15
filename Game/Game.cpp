@@ -9,6 +9,7 @@
 #include "Result.h"
 #include "TrajectoryLine.h"
 #include "Input.h"
+#include "UiSound.h"
 #include "Loading.h"
 #include "Title.h"
 #include "GameSettings.h"
@@ -18,6 +19,11 @@ namespace
 {
 	// ---- ボスを倒した時の文字(筆文字。大きく出て小さくなり、最後にすっと消える) ----
 	const wchar_t* BOSS_MESSAGE_TEXT = L"ボス撃破！";
+	// 設定の歯車(タイトルと同じ絵。SpriteGen/make_title_guide.py で作る)。画面の左上の「難易度」の下に置く
+	const char* SETTINGS_ICON_TEXTURE = "Assets/sprite/title_settings.DDS";
+	const float SETTINGS_ICON_SIZE = 120.0f;
+	const Vector3 SETTINGS_ICON_POS(-862.0f, 415.0f, 0.0f);   // 真ん中(上に難易度の文字が入る高さ)
+
 	const float BOSS_MESSAGE_Y = 170.0f;          // 文字の真ん中の高さ(画面の真ん中が0)
 	const float BOSS_MESSAGE_SCALE = 2.6f;
 	const float BOSS_MESSAGE_SUB_Y = 60.0f;       // 「+3000点」の真ん中の高さ
@@ -206,8 +212,14 @@ void Game::LoadHud()
 	m_timerFont.SetColor(Vector4(1.0f, 1.0f, 1.0f, 1.0f));
 	m_timerFont.SetShadowParam(true, 3.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
 
-	// 今の難易度(左上。FPS の表示の下)
+	// 今の難易度(左上。設定の歯車の上)
 	UpdateDifficultyFont();
+
+	// 設定の歯車(左上。難易度の下)
+	m_settingsIcon.Init(SETTINGS_ICON_TEXTURE, SETTINGS_ICON_SIZE, SETTINGS_ICON_SIZE);
+	m_settingsIcon.SetPivot(Vector2(0.5f, 0.5f));
+	m_settingsIcon.SetPosition(SETTINGS_ICON_POS);
+	m_settingsIcon.Update();
 
 	// (操作説明は、左下の「移動」「射撃」アイコンで出す。Player が描く)
 
@@ -249,7 +261,7 @@ void Game::LoadHud()
 
 void Game::UpdateDifficultyFont()
 {
-	// 今の難易度(左上。FPS の表示の下)。「神業」は金色。神の羽子板を使っている時は、それも書く
+	// 今の難易度(左上。設定の歯車の上)。「神業」は金色。神の羽子板を使っている時は、それも書く
 	const wchar_t* name = L"かんたん";
 	Vector4 color(1.0f, 1.0f, 1.0f, 1.0f);
 	switch (GameSettings::GetDifficulty())
@@ -269,11 +281,23 @@ void Game::UpdateDifficultyFont()
 	swprintf_s(text, L"難易度　%ls%ls", name, GameSettings::IsOneShotOn() ? L"　(神の羽子板)" : L"");
 	m_difficultyFont.SetFontType(enFontType_Brush);
 	m_difficultyFont.SetText(text);
-	m_difficultyFont.SetPosition(Vector3(-920.0f, 455.0f, 0.0f));   // 文字の左上はし
+	m_difficultyFont.SetPosition(Vector3(-920.0f, 520.0f, 0.0f));   // 文字の左上はし
 	m_difficultyFont.SetScale(0.95f);
 	m_difficultyFont.SetColor(color);
 	m_difficultyFont.SetShadowParam(true, 3.0f, Vector4(0.0f, 0.0f, 0.0f, 1.0f));
 	m_shownOneShotOn = GameSettings::IsOneShotOn();
+}
+
+bool Game::CanOpenSettings() const
+{
+	if (GameSettings::IsMenuOpen() || m_isTimeUp)
+	{
+		return false;
+	}
+	// ロード中・カウントダウン中は開かない。ただし、店主と話す場面や試し打ち中は開ける
+	//  (その間も Loading は残っている = カウントダウン待ちのため)
+	const bool isLoading = (FindGO<Loading>("loading") != nullptr);
+	return isLoading == false || Shopkeeper::CanOpenSettings();
 }
 
 void Game::Update()
@@ -287,21 +311,17 @@ void Game::Update()
 	 // 空はカメラについていく
 	 m_skyCube->SetPosition(g_camera3D->GetPosition());
 
-	 // 設定画面が開いている間と、スタート待ちの間は、ゲームを止める(時間も減らない)
-	 if (GameSettings::IsGameStopped())
+	 // Esc(コントローラーは X か START)で設定画面を開く(店主と話す場面でも開けるよう、下の「止める」より先に調べる)
+	 if (CanOpenSettings()
+		 && (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonX) || GameInput::IsPadTrigger(enButtonStart)))
 	 {
+		 SettingsMenu::Open();
 		 return;
 	 }
 
-	 bool isLoading = (FindGO<Loading>("loading") != nullptr);
-
-	 // Esc(コントローラーはSTART)で設定画面を開く
-	 //  ロード中(カウントダウン中)は開かない。ただし試し打ち中は開ける
-	 //  (試し打ちの間も Loading は残っている = カウントダウン待ちのため)
-	 const bool canOpenSettings = (isLoading == false || GameSettings::IsPractice()) && m_isTimeUp == false;
-	 if (canOpenSettings && (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonStart)))
+	 // 設定画面が開いている間と、スタート待ちの間は、ゲームを止める(時間も減らない)
+	 if (GameSettings::IsGameStopped())
 	 {
-		 SettingsMenu::Open();
 		 return;
 	 }
 
@@ -328,6 +348,7 @@ void Game::Update()
 		 {
 			 m_timeLimit = 0.0f;
 			 m_isTimeUp = true;     // ← 0になったらフラグを立てる
+			 UiSound::Play(UiSound::enBell);   // 「スタート！」と同じ鈴で、おしまいの合図
 		 }
 	 }
 
@@ -731,6 +752,7 @@ void Game::Render(RenderContext& rc)
 		m_timerFont.Draw(rc);
 	}
 	m_difficultyFont.Draw(rc);
+	m_settingsIcon.Draw(rc);
 
 	if (m_boss != nullptr && m_boss->IsAlive())
 	{

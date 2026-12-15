@@ -307,8 +307,8 @@ Player::~Player()
 
 void Player::UpdateAds()
 {
-	// 右クリック(コントローラーはLB)を押している間ADS
-	m_isAds = GameInput::IsAdsPress() || g_pad[0]->IsPress(enButtonLB1);
+	// 右クリック(コントローラーはL2)を押している間ADS
+	m_isAds = GameInput::IsAdsPress() || g_pad[0]->IsPress(enButtonLB2);
 
 	// 0.0〜1.0の間をなめらかに動かす
 	const float deltaTime = 1.0f / 60.0f;
@@ -1039,10 +1039,10 @@ void Player::Move()
 
 
 
-	////Bボタンが押されたらダッシュ///////
+	////Bボタン・L1が押されたらダッシュ///////
 	bool isDash =
 		g_pad[0]->IsPress(enButtonB) ||
-		g_pad[0]->IsPress(enButtonLB2) ||
+		g_pad[0]->IsPress(enButtonLB1) ||
 		GameInput::IsDashPress();
 
 

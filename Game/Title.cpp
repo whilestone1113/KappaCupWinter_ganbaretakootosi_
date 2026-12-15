@@ -4,6 +4,7 @@
 #include "Input.h"
 #include "GameSettings.h"
 #include "SettingsMenu.h"
+#include "UiSound.h"
 #include "MainMap.h"
 
 namespace
@@ -87,10 +88,9 @@ namespace
     // ---- 難易度えらびの見た目 ----
     //  [かんたん, 難しい, 神業](GameSettings::EnDifficulty の順)
     const wchar_t* DIFFICULTY_TEXTS[] = { L"かんたん", L"難しい", L"神業" };
-    const wchar_t* DIFFICULTY_SELECTED_TEXTS[] = { L"「かんたん」", L"「難しい」", L"「神業」" };
     const float DIFFICULTY_X[] = { -400.0f, 0.0f, 400.0f };   // 文字の真ん中
     const wchar_t* GOD_LOCKED_TEXT = L"？？？";                // 「神業」がまだえらべない時
-    const wchar_t* GOD_LOCK_HINT_TEXT = L"「難しい」で10000点以上とると解放";
+    const wchar_t* GOD_LOCK_HINT_TEXT = L"難しいで10000点以上とると解放";
     // 鍵のマーク(SpriteGen/make_lock_icon.py で作る)。「？？？」の左に置く
     const char* LOCK_ICON_TEXTURE = "Assets/sprite/icon_lock.DDS";
     const float LOCK_ICON_SIZE = 58.0f;
@@ -107,19 +107,32 @@ namespace
 
     // ---- 下の操作案内の画像(SpriteGen/make_title_guide.py で作る。大きさは画像と同じにする) ----
     const char* KEY_GUIDE_TEXTURE = "Assets/sprite/title_guide.DDS";
-    const char* KEY_GUIDE_ONESHOT_TEXTURE = "Assets/sprite/title_guide_oneshot.DDS";
-    const float KEY_GUIDE_WIDTH = 672.0f;
-    const float KEY_GUIDE_ONESHOT_WIDTH = 1040.0f;
+    const float KEY_GUIDE_WIDTH = 685.0f;
     const float KEY_GUIDE_HEIGHT = 64.0f;
     const float KEY_GUIDE_Y = -335.0f;           // 真ん中の高さ
+    // ---- 設定ボタン(左上の灰色の歯車。下に「ESC / X」。画像は SpriteGen/make_title_guide.py で作る) ----
+    const char* SETTINGS_BUTTON_TEXTURE = "Assets/sprite/title_settings.DDS";
+    const char* SETTINGS_BUTTON_ON_TEXTURE = "Assets/sprite/title_settings_on.DDS";   // カーソルが合っている時(輪郭が赤い)
+    const float SETTINGS_BUTTON_SIZE = 160.0f;
+    const float SETTINGS_BUTTON_X = -860.0f;     // 真ん中
+    const float SETTINGS_BUTTON_Y = 440.0f;
+    const float SETTINGS_HOVER_SCALE = 1.2f;     // カーソルが合っている時の大きさ
+    const float SETTINGS_HIT_HALF = 80.0f;       // マウスを乗せた時の範囲
     // 文字の右の ON / OFF スイッチ(設定画面と同じ画像)
     const char* SWITCH_ON_TEXTURE = "Assets/sprite/switch_on.DDS";
     const char* SWITCH_OFF_TEXTURE = "Assets/sprite/switch_off.DDS";
     const float SWITCH_WIDTH = 132.0f;
     const float SWITCH_HEIGHT = 44.0f;
     const float SWITCH_GAP = 24.0f;              // 文字とスイッチの間
-    const float ONE_SHOT_Y = -178.0f;            // 文字の真ん中の高さ(難易度の説明と「はじめる」の間)
+    const float ONE_SHOT_Y = -225.0f;            // 文字の真ん中の高さ(難易度の説明と、下の操作案内の間)
     const float ONE_SHOT_SCALE = 0.85f;
+    const float ONE_SHOT_FOCUS_SCALE = 0.9f;     // カーソルが合っている時(大きくしすぎると、右のスイッチにかさなる)
+    //  文字のふちの金色(暗い時と明るい時の間を、ゆっくり行き来して光らせる)
+    const Vector4 ONE_SHOT_EDGE_DARK(0.88f, 0.60f, 0.08f, 1.0f);
+    const Vector4 ONE_SHOT_EDGE_BRIGHT(1.0f, 0.90f, 0.40f, 1.0f);
+    const float ONE_SHOT_EDGE_SIZE_MIN = 3.0f;   // ふちの太さ(明るい時ほど太く)
+    const float ONE_SHOT_EDGE_SIZE_MAX = 4.5f;
+    const float ONE_SHOT_GLOW_SPEED = 0.6f;      // 1秒に何回光るか
     const float ONE_SHOT_HIT_HALF_W = 380.0f;    // マウスを乗せた時の範囲
     const float ONE_SHOT_HIT_HALF_H = 25.0f;
     const Vector4 GOLD_INK_COLOR(0.72f, 0.50f, 0.05f, 1.0f);   // 「神業」「神の羽子板」の金色
@@ -128,6 +141,11 @@ namespace
     const float CONFIRM_Y = -20.0f;              // わくの真ん中の高さ
     const float CONFIRM_W = 1250.0f;             // わくの大きさ
     const float CONFIRM_H = 430.0f;
+    //  操作の案内(墨の線でかいたキーの絵 + 説明。画像は SpriteGen/make_washi_guide.py で作る。大きさは画像と同じにする)
+    const char* CONFIRM_GUIDE_TEXTURE = "Assets/sprite/confirm_guide.DDS";
+    const float CONFIRM_GUIDE_WIDTH = 612.0f;
+    const float WASHI_GUIDE_HEIGHT = 44.0f;      // (ギャラリーの案内も同じ高さ)
+    const float CONFIRM_GUIDE_Y = CONFIRM_Y - CONFIRM_H * 0.5f + 45.0f;   // 真ん中の高さ(わくの下のほう)
     const float CONFIRM_CHOICE_X = 210.0f;       // 「はい」「いいえ」の真ん中(±)
     const float CONFIRM_CHOICE_Y = -60.0f;
     const float CONFIRM_HIT_HALF_W = 150.0f;     // マウスを乗せた時の範囲
@@ -138,13 +156,36 @@ namespace
     // ---- やめるボタン(右下) ----
     //  マウスを乗せてクリック、またはコントローラーの SELECT(BACK) ボタンでゲームを終わる
     const wchar_t* QUIT_TEXT = L"やめる";
-    const wchar_t* QUIT_HOVER_TEXT = L"「やめる」";
     const float QUIT_X = 760.0f;                 // 真ん中
     const float QUIT_Y = -455.0f;
     const float QUIT_SCALE = 1.0f;
     const float QUIT_HOVER_SCALE = 1.15f;
     const float QUIT_HIT_HALF_W = 110.0f;        // マウスを乗せた時の範囲(横の半分)
     const float QUIT_HIT_HALF_H = 40.0f;         // マウスを乗せた時の範囲(縦の半分)
+
+    // ---- ギャラリー ----
+    //  左下のボタン(「やめる」と左右対称の位置)
+    const wchar_t* GALLERY_TEXT = L"ギャラリー";
+    const float GALLERY_BUTTON_X = -760.0f;      // 真ん中
+    const float GALLERY_BUTTON_Y = QUIT_Y;
+    const float GALLERY_HIT_HALF_W = 150.0f;     // マウスを乗せた時の範囲
+    const float GALLERY_HIT_HALF_H = 40.0f;
+    //  開いた時のわく
+    const float GALLERY_W = 1250.0f;
+    const float GALLERY_H = 760.0f;
+    const float GALLERY_TITLE_Y = 315.0f;        // 「ギャラリー」
+    const float GALLERY_CREDIT_Y = 195.0f;       // 「BGM：Audiostock(オーディオストック)」
+    const float GALLERY_TRACK_Y[] = { 115.0f, 50.0f };   // その下の、曲の名前(Bgm::EnBgm の順)
+    const float GALLERY_TRACK_LEFT = -310.0f;    // 曲の名前の左はし(左をそろえる)
+    const float GALLERY_TRACK_SCALE = 0.95f;
+    const float GALLERY_INFO_X = 180.0f;         // 作品番号の真ん中(曲の名前と同じ行の右)
+    const float GALLERY_SE_CREDIT_Y = -65.0f;    // 「メニューの効果音：効果音ラボ」
+    const float GALLERY_BACK_Y = -200.0f;        // 「もどる」
+    const float GALLERY_BACK_HIT_HALF_W = 110.0f;
+    const float GALLERY_BACK_HIT_HALF_H = 40.0f;
+    const char* GALLERY_GUIDE_TEXTURE = "Assets/sprite/back_guide.DDS";   // 操作の案内(これも make_washi_guide.py)
+    const float GALLERY_GUIDE_WIDTH = 145.0f;
+    const float GALLERY_GUIDE_Y = -315.0f;
 
     // 文字の幅(大きさ1の時)をだいたいで計算する
     float EstimateWidth(const wchar_t* text)
@@ -193,22 +234,34 @@ bool Title::Start()
         {
             g_soundEngine->ResistWaveFileBank(0, "Assets/sound_model/oto.wav");
             g_soundEngine->ResistWaveFileBank(10, "Assets/tako_model/kami.wav");
-            // 20番: スタートの合図の鈴(Game/SoundGen/make_suzu.py で作った音)
-            g_soundEngine->ResistWaveFileBank(20, "Assets/sound_model/suzu.wav");
+            // メニューの操作音・会話の文字の音・合図の鈴
+            UiSound::Register();
             GameSettings::Load();
             s_soundRegistered = true;
+        }
+        // タイトルの曲(Audiostock)を読み込む(最初の1回だけ)
+        Bgm::Register(Bgm::enBgmTitle);
+        // ゲームからもどってきた時は、ここでゲームの曲から切りかえる
+        //  起動した時(まだ何も流れていない)は、白いロード画面が消えてから TitleLoading が流す
+        if (Bgm::GetPlaying() != Bgm::enBgmNone)
+        {
+            Bgm::Play(Bgm::enBgmTitle);
         }
         // 設定画面を先に作っておく(かくしたまま。開く時に処理落ちしないように)
         SettingsMenu::Prepare();
         break;
     }
     case 1:
+        // ゲームの曲(大きいので、タイトルの曲とは別の段で読み込む。最初の1回だけ)
+        Bgm::Register(Bgm::enBgmGame);
+        break;
+    case 2:
         // ゲームと同じマップ(崖・屋台・雲)。名前はゲームのマップ("mainMap")と分けておく
         //  タイトルでは歩かないので、当たり判定は作らない(読み込みを軽くする)
         m_map = NewGO<MainMap>(0, "titleMap");
         m_map->SetCollisionEnabled(false);
         break;
-    case 2:
+    case 3:
         // ---- 背景の 3D(空と、上がっていく凧) ----
         InitScene();
         break;
@@ -272,20 +325,22 @@ void Title::InitUi()
     }
 
     // ---- 案内 ----
-    SetCenter(m_guideFont, L"STARTボタン / クリックで はじめる", 0.0f, -235.0f, 1.2f, INK_COLOR);
-    // 下の操作案内(キーの絵と説明を1枚の画像にしてある。神の羽子板を解放した後は「W S : 神の羽子板」も入った方)
+    // 下の操作案内(キーの絵と説明を1枚の画像にしてある。えらぶ・決定)
     //  ※画像を作りなおして大きさが変わったら、KEY_GUIDE_* も合わせる
-    if (GameSettings::IsOneShotUnlocked())
-    {
-        m_keyGuide.Init(KEY_GUIDE_ONESHOT_TEXTURE, KEY_GUIDE_ONESHOT_WIDTH, KEY_GUIDE_HEIGHT);
-    }
-    else
-    {
-        m_keyGuide.Init(KEY_GUIDE_TEXTURE, KEY_GUIDE_WIDTH, KEY_GUIDE_HEIGHT);
-    }
+    m_keyGuide.Init(KEY_GUIDE_TEXTURE, KEY_GUIDE_WIDTH, KEY_GUIDE_HEIGHT);
     m_keyGuide.SetPivot(Vector2(0.5f, 0.5f));
     m_keyGuide.SetPosition(Vector3(0.0f, KEY_GUIDE_Y, 0.0f));
     m_keyGuide.Update();
+
+    // 設定ボタン(左上の歯車)
+    m_settingsButton.Init(SETTINGS_BUTTON_TEXTURE, SETTINGS_BUTTON_SIZE, SETTINGS_BUTTON_SIZE);
+    m_settingsButtonOn.Init(SETTINGS_BUTTON_ON_TEXTURE, SETTINGS_BUTTON_SIZE, SETTINGS_BUTTON_SIZE);
+    for (SpriteRender* button : { &m_settingsButton, &m_settingsButtonOn })
+    {
+        button->SetPivot(Vector2(0.5f, 0.5f));
+        button->SetPosition(Vector3(SETTINGS_BUTTON_X, SETTINGS_BUTTON_Y, 0.0f));
+    }
+    ApplySettingsLook();
 
     // 「神業」の解放のしかた(えらべない時だけ出す。「？？？」の下)
     SetCenter(m_godLockFont, GOD_LOCK_HINT_TEXT, DIFFICULTY_X[GameSettings::enDifficultyGod], DIFFICULTY_Y - 52.0f, 0.55f, GUIDE_COLOR);
@@ -306,7 +361,6 @@ void Title::InitUi()
     {
         const float textW = EstimateWidth(ONE_SHOT_TEXT) * ONE_SHOT_SCALE;
         const float left = -(textW + SWITCH_GAP + SWITCH_WIDTH) * 0.5f;
-        SetCenter(m_oneShotFont, ONE_SHOT_TEXT, left + textW * 0.5f, ONE_SHOT_Y, ONE_SHOT_SCALE, INK_COLOR);
         const Vector3 switchPos(left + textW + SWITCH_GAP, ONE_SHOT_Y, 0.0f);
         m_oneShotSwitchOn.Init(SWITCH_ON_TEXTURE, SWITCH_WIDTH, SWITCH_HEIGHT);
         m_oneShotSwitchOn.SetPivot(Vector2(0.0f, 0.5f));
@@ -318,15 +372,15 @@ void Title::InitUi()
         m_oneShotSwitchOff.Update();
     }
     ApplyOneShotLook();
+    UpdateOneShotGlow();
 
     // やめるボタン
     ApplyQuitLook();
 
     // 背景の上でも読めるように、ふちどりを付ける(色を変えても、ふちはそのまま)
     FontRender* edgeFonts[] = {
-        &m_guideFont,
         &m_difficultyFonts[0], &m_difficultyFonts[1], &m_difficultyFonts[2], &m_godLockFont,
-        &m_difficultyInfoFont, &m_oneShotFont, &m_quitFont,
+        &m_difficultyInfoFont, &m_quitFont,
     };
     for (FontRender* font : edgeFonts)
     {
@@ -341,9 +395,37 @@ void Title::InitUi()
     m_confirmBack.SetPosition(Vector3(0.0f, CONFIRM_Y, 0.0f));
     m_confirmBack.SetMulColor(CONFIRM_BACK_COLOR);
     m_confirmBack.Update();
-    SetCenter(m_confirmGuideFont,
-        L"えらぶ：A D / 十字キー　　決定：クリック・Enter / Aボタン　　もどる：Esc / Bボタン",
-        0.0f, CONFIRM_Y - CONFIRM_H * 0.5f + 40.0f, 0.6f, GUIDE_COLOR);
+    m_confirmGuide.Init(CONFIRM_GUIDE_TEXTURE, CONFIRM_GUIDE_WIDTH, WASHI_GUIDE_HEIGHT);
+    m_confirmGuide.SetPivot(Vector2(0.5f, 0.5f));
+    m_confirmGuide.SetPosition(Vector3(0.0f, CONFIRM_GUIDE_Y, 0.0f));
+    m_confirmGuide.Update();
+
+    // ---- ギャラリー ----
+    ApplyGalleryButtonLook();
+    m_galleryButtonFont.SetShadowParam(true, TEXT_EDGE_SIZE, TEXT_EDGE_COLOR);
+    // 開いた時に出すもの(開くまでは描かない)
+    m_galleryBack.Init(WHITE_TEXTURE, GALLERY_W, GALLERY_H);
+    m_galleryBack.SetMulColor(CONFIRM_BACK_COLOR);
+    m_galleryBack.Update();
+    SetCenter(m_galleryTitleFont, L"ギャラリー", 0.0f, GALLERY_TITLE_Y, 1.4f, INK_COLOR);
+    // BGM: 見出しの下に、曲の名前と作品番号を1行ずつならべる
+    SetCenter(m_galleryCreditFont, L"BGM：Audiostock（オーディオストック）", 0.0f, GALLERY_CREDIT_Y, 1.05f, INK_COLOR);
+    for (int i = 0; i < GALLERY_TRACK_NUM; i++)
+    {
+        const wchar_t* name = Bgm::GetName((Bgm::EnBgm)i);
+        SetCenter(m_galleryTrackFonts[i], name,
+            GALLERY_TRACK_LEFT + EstimateWidth(name) * GALLERY_TRACK_SCALE * 0.5f, GALLERY_TRACK_Y[i],
+            GALLERY_TRACK_SCALE, INK_COLOR);
+        wchar_t info[64];
+        swprintf_s(info, L"作品番号 %d", Bgm::GetAudiostockNo((Bgm::EnBgm)i));
+        SetCenter(m_galleryInfoFonts[i], info, GALLERY_INFO_X, GALLERY_TRACK_Y[i], 0.75f, GUIDE_COLOR);
+    }
+    // 効果音
+    SetCenter(m_gallerySeCreditFont, L"メニューの効果音：効果音ラボ", 0.0f, GALLERY_SE_CREDIT_Y, 1.05f, INK_COLOR);
+    m_galleryGuide.Init(GALLERY_GUIDE_TEXTURE, GALLERY_GUIDE_WIDTH, WASHI_GUIDE_HEIGHT);
+    m_galleryGuide.SetPivot(Vector2(0.5f, 0.5f));
+    m_galleryGuide.SetPosition(Vector3(0.0f, GALLERY_GUIDE_Y, 0.0f));
+    m_galleryGuide.Update();
 }
 
 Title::~Title()
@@ -459,13 +541,11 @@ void Title::DeleteScene()
 
 void Title::Update()
 {
-    // 案内の点滅(リザルト画面と同じ速さ)
     m_timer += g_gameTime->GetFrameDeltaTime();
-    float blink = 0.6f + 0.4f * sinf(m_timer * 4.0f);
-    m_guideFont.SetColor(Premultiply(INK_COLOR, blink));
 
     // 背景の凧とカメラ(設定画面を開いている間も動かす)
     UpdateScene();
+    UpdateOneShotGlow();
 
     // ロード画面(TitleLoading)が出ている間は、操作を受け付けない
     if (FindGO<TitleLoading>(TitleLoading::NAME) != nullptr)
@@ -492,51 +572,201 @@ void Title::Update()
         return;
     }
 
-    // 設定画面を開く(キーボードは Esc、コントローラーは Aボタン)
-    if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonA))
+    // ギャラリーを出している間も、そちらだけ動かす
+    if (m_isGallery)
     {
-        SettingsMenu::Open();
+        UpdateGallery();
         return;
     }
 
-    // 難易度をえらぶ(スタートを押す前に)
-    UpdateDifficultySelect();
-
-    // 神の羽子板の切りかえ(マウスが乗っている時のクリックは、スタートではなく切りかえ)
-    UpdateOneShotToggle();
-    if (m_isOneShotHover && GameInput::IsClickTrigger())
+    // ---- どこにカーソルがあっても使えるボタン ----
+    // 設定画面(キーボードは Esc、コントローラーは Xボタン)
+    if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonX))
     {
+        OpenSettings();
         return;
     }
-
-    // やめるボタン(マウスが乗っている時のクリックは、スタートではなく「やめる」)
-    UpdateQuitHover();
-    if ((m_isQuitHover && GameInput::IsClickTrigger()) || GameInput::IsPadTrigger(enButtonSelect))
+    // やめる(SELECT)・ギャラリー(Y)・はじめる(START)
+    if (GameInput::IsPadTrigger(enButtonSelect))
     {
         QuitGame();
         return;
     }
-
-    // はじめる(コントローラーは STARTボタン。Aボタンは設定画面を開くのに使う)
-    if (GameInput::IsPadTrigger(enButtonStart) || GameInput::IsDecideTrigger())
+    if (GameInput::IsPadTrigger(enButtonY))
     {
+        OpenGallery();
+        return;
+    }
+    if (GameInput::IsPadTrigger(enButtonStart))
+    {
+        OpenConfirm();
+        return;
+    }
+
+    // ---- カーソルでえらんで決定 ----
+    UpdateFocus();
+    if (GameInput::IsMenuDecideTrigger() || GameInput::IsPadTrigger(enButtonA))
+    {
+        DecideFocus(m_focus);
+    }
+    else if (GameInput::IsClickTrigger())
+    {
+        // クリックは、マウスが乗っている所を決定する(何も無い所なら、はじめる)
+        DecideFocus(m_mouseFocus == enFocusNone ? enFocusDifficulty : m_mouseFocus);
+    }
+}
+
+void Title::UpdateFocus()
+{
+    // キーボード(W A S D / 矢印)・スティック・十字キー。押した瞬間だけ反応させる
+    //  スティックをななめに倒した時は、大きく倒しているほうの向きだけにする
+    const float stickX = g_pad[0]->GetLStickXF();
+    const float stickY = g_pad[0]->GetLStickYF();
+    const bool isStickVertical = fabsf(stickY) > fabsf(stickX);
+    const bool up = GameInput::IsMenuUpPress() || (isStickVertical && stickY > STICK_THRESHOLD);
+    const bool down = GameInput::IsMenuDownPress() || (isStickVertical && stickY < -STICK_THRESHOLD);
+    const bool left = GameInput::IsMenuLeftPress() || (isStickVertical == false && stickX < -STICK_THRESHOLD);
+    const bool right = GameInput::IsMenuRightPress() || (isStickVertical == false && stickX > STICK_THRESHOLD);
+    const bool upTrigger = (up && m_prevUp == false) || g_pad[0]->IsTrigger(enButtonUp);
+    const bool downTrigger = (down && m_prevDown == false) || g_pad[0]->IsTrigger(enButtonDown);
+    const bool leftTrigger = (left && m_prevLeft == false) || g_pad[0]->IsTrigger(enButtonLeft);
+    const bool rightTrigger = (right && m_prevRight == false) || g_pad[0]->IsTrigger(enButtonRight);
+    m_prevUp = up;
+    m_prevDown = down;
+    m_prevLeft = left;
+    m_prevRight = right;
+
+    const bool hasOneShot = GameSettings::IsOneShotUnlocked();
+    EnFocus focus = m_focus;
+    switch (m_focus)
+    {
+    case enFocusSettings:
+        if (downTrigger) { focus = enFocusDifficulty; }
+        break;
+    case enFocusOneShot:
+        if (upTrigger) { focus = enFocusDifficulty; }
+        else if (downTrigger) { focus = enFocusGallery; }
+        break;
+    case enFocusGallery:
+    case enFocusQuit:
+        if (upTrigger) { focus = hasOneShot ? enFocusOneShot : enFocusDifficulty; }
+        else if (leftTrigger) { focus = enFocusGallery; }
+        else if (rightTrigger) { focus = enFocusQuit; }
+        break;
+    default:
+        if (upTrigger) { focus = enFocusSettings; }
+        else if (downTrigger) { focus = hasOneShot ? enFocusOneShot : enFocusGallery; }
+        break;
+    }
+
+    // マウスは、乗った時だけカーソルを動かす(乗せたままでも、キーで動かせるように)
+    const EnFocus mouseFocus = FindMouseFocus();
+    if (mouseFocus != m_mouseFocus)
+    {
+        if (mouseFocus != enFocusNone)
+        {
+            focus = mouseFocus;
+        }
+        else if (m_focus == m_mouseFocus)
+        {
+            focus = enFocusDifficulty;   // はなれたら、難易度にもどす
+        }
+        m_mouseFocus = mouseFocus;
+    }
+
+    // 難易度にカーソルがある時だけ、左右で難易度をえらぶ
+    const bool isDifficulty = (m_focus == enFocusDifficulty && focus == enFocusDifficulty);
+    UpdateDifficultySelect(isDifficulty && leftTrigger, isDifficulty && rightTrigger);
+
+    SetFocus(focus);
+}
+
+void Title::SetFocus(EnFocus focus)
+{
+    if (focus == m_focus)
+    {
+        return;
+    }
+    m_focus = focus;
+    UiSound::Play(UiSound::enMove);
+    ApplySettingsLook();
+    ApplyDifficultyLook();
+    ApplyOneShotLook();
+    ApplyGalleryButtonLook();
+    ApplyQuitLook();
+}
+
+Title::EnFocus Title::FindMouseFocus() const
+{
+    Vector2 mouse;
+    if (GameInput::GetMouseUIPosition(mouse) == false)
+    {
+        return enFocusNone;
+    }
+    auto isOn = [&mouse](float x, float y, float halfW, float halfH)
+    {
+        return fabsf(mouse.x - x) < halfW && fabsf(mouse.y - y) < halfH;
+    };
+    if (isOn(SETTINGS_BUTTON_X, SETTINGS_BUTTON_Y, SETTINGS_HIT_HALF, SETTINGS_HIT_HALF)) { return enFocusSettings; }
+    if (isOn(QUIT_X, QUIT_Y, QUIT_HIT_HALF_W, QUIT_HIT_HALF_H)) { return enFocusQuit; }
+    if (isOn(GALLERY_BUTTON_X, GALLERY_BUTTON_Y, GALLERY_HIT_HALF_W, GALLERY_HIT_HALF_H)) { return enFocusGallery; }
+    if (GameSettings::IsOneShotUnlocked()
+        && isOn(0.0f, ONE_SHOT_Y, ONE_SHOT_HIT_HALF_W, ONE_SHOT_HIT_HALF_H)) { return enFocusOneShot; }
+    for (float x : DIFFICULTY_X)
+    {
+        if (isOn(x, DIFFICULTY_Y, MOUSE_HIT_HALF_W, MOUSE_HIT_HALF_H)) { return enFocusDifficulty; }
+    }
+    return enFocusNone;
+}
+
+void Title::DecideFocus(EnFocus focus)
+{
+    switch (focus)
+    {
+    case enFocusSettings:
+        OpenSettings();
+        break;
+    case enFocusOneShot:
+        ToggleOneShot();
+        break;
+    case enFocusGallery:
+        OpenGallery();
+        break;
+    case enFocusQuit:
+        QuitGame();
+        break;
+    default:
         // すぐには始めず、「この難易度で はじめますか？」と確認する
         OpenConfirm();
+        break;
     }
+}
+
+void Title::OpenSettings()
+{
+    LockDirection();
+    SettingsMenu::Open();
+}
+
+void Title::LockDirection()
+{
+    m_prevUp = true;
+    m_prevDown = true;
+    m_prevLeft = true;
+    m_prevRight = true;
 }
 
 void Title::OpenConfirm()
 {
+    UiSound::Play(UiSound::enDecide);
     m_isConfirm = true;
     m_confirmCursor = 0;   // 最初は「はい」
-    // 今おしているキーで、すぐカーソルが動かないように(はなすまで反応させない)
-    m_prevLeft = true;
-    m_prevRight = true;
+    LockDirection();
 
     // 「「難しい」で はじめますか？」(「神業」は金色)
     const int difficulty = (int)GameSettings::GetDifficulty();
     wchar_t text[64];
-    swprintf_s(text, L"%lsで はじめますか？", DIFFICULTY_SELECTED_TEXTS[difficulty]);
+    swprintf_s(text, L"「%ls」で はじめますか？", DIFFICULTY_TEXTS[difficulty]);
     SetCenter(m_confirmFont, text, 0.0f, CONFIRM_Y + 125.0f, 1.3f,
         GameSettings::IsGod() ? GOLD_INK_COLOR : INK_COLOR);
 
@@ -568,6 +798,7 @@ void Title::UpdateConfirm()
     // もどる(Esc / Bボタン)
     if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonB))
     {
+        UiSound::Play(UiSound::enCancel);
         m_isConfirm = false;
         return;
     }
@@ -595,6 +826,7 @@ void Title::UpdateConfirm()
     if (cursor != m_confirmCursor)
     {
         m_confirmCursor = cursor;
+        UiSound::Play(UiSound::enMove);
         ApplyConfirmLook();
     }
 
@@ -607,10 +839,12 @@ void Title::UpdateConfirm()
     }
     if (m_confirmCursor == 0)
     {
+        UiSound::Play(UiSound::enDecide);
         StartGame();
     }
     else
     {
+        UiSound::Play(UiSound::enCancel);
         m_isConfirm = false;
     }
 }
@@ -618,9 +852,9 @@ void Title::UpdateConfirm()
 void Title::ApplyConfirmLook()
 {
     const bool isYes = (m_confirmCursor == 0);
-    SetCenter(m_confirmYesFont, isYes ? L"「はい」" : L"はい", -CONFIRM_CHOICE_X, CONFIRM_CHOICE_Y,
+    SetCenter(m_confirmYesFont, L"はい", -CONFIRM_CHOICE_X, CONFIRM_CHOICE_Y,
         isYes ? 1.4f : 1.1f, isYes ? SHU_COLOR : UNSELECTED_COLOR);
-    SetCenter(m_confirmNoFont, isYes ? L"いいえ" : L"「いいえ」", CONFIRM_CHOICE_X, CONFIRM_CHOICE_Y,
+    SetCenter(m_confirmNoFont, L"いいえ", CONFIRM_CHOICE_X, CONFIRM_CHOICE_Y,
         isYes ? 1.1f : 1.4f, isYes ? UNSELECTED_COLOR : SHU_COLOR);
 }
 
@@ -630,30 +864,21 @@ void Title::StartGame()
     // ロード画面を出してから、インゲームへ(Gameはロード画面が作る)
     // 優先度を高くして、インゲームの文字より上に描く
     NewGO<Loading>(10, "loading");
+    // ゲームの曲にかえる(ロード画面・店の前・本番・リザルトまで流す)
+    Bgm::Play(Bgm::enBgmGame);
     DeleteScene();   // 背景のマップと空も片づける(ゲームが自分のを作る)
     DeleteGO(this);
 }
 
-void Title::UpdateDifficultySelect()
+void Title::UpdateDifficultySelect(bool left, bool right)
 {
     int select = (int)GameSettings::GetDifficulty();
     // えらべる一番右(「神業」は解放されるまでえらべない)
     const int maxSelect = GameSettings::IsGodUnlocked() ? GameSettings::enDifficultyGod : GameSettings::enDifficultyHard;
 
-    // キーボード(← → / A D)とスティックは、押した瞬間だけ反応させる。1つずつとなりへ動く
-    float stickX = g_pad[0]->GetLStickXF();
-    bool left = GameInput::IsMenuLeftPress() || stickX < -STICK_THRESHOLD;
-    bool right = GameInput::IsMenuRightPress() || stickX > STICK_THRESHOLD;
-    if ((left && m_prevLeft == false) || g_pad[0]->IsTrigger(enButtonLeft))
-    {
-        select--;
-    }
-    if ((right && m_prevRight == false) || g_pad[0]->IsTrigger(enButtonRight))
-    {
-        select++;
-    }
-    m_prevLeft = left;
-    m_prevRight = right;
+    // 1つずつとなりへ動く
+    if (left) { select--; }
+    if (right) { select++; }
 
     // マウスを文字の上に乗せたら、そっちをえらぶ(そのままクリックでスタート)
     Vector2 mouse;
@@ -671,6 +896,7 @@ void Title::UpdateDifficultySelect()
     if (select != (int)GameSettings::GetDifficulty())
     {
         GameSettings::SetDifficulty((GameSettings::EnDifficulty)select);
+        UiSound::Play(UiSound::enMove);
         ApplyDifficultyLook();
     }
 }
@@ -684,22 +910,28 @@ void Title::ApplyDifficultyLook()
     }
     const int selected = (int)GameSettings::GetDifficulty();
 
-    // えらんでいる方は「」でかこんで、朱色で大きく(「神業」は金色)
+    // カーソルがほかの所(ギャラリーなど)にある間は、えらんでいない難易度と同じ見た目(灰色)にする
+    //  (どの難易度にしてあるかは、下の説明の文で分かる)
+    const bool isFocus = (m_focus == enFocusDifficulty);
+    const float selectedScale = isFocus ? SELECTED_SCALE : UNSELECTED_SCALE;
+
+    // えらんでいる方は、色を変えて大きく(「かんたん」は黄緑、「難しい」は朱色、「神業」は金色)
     for (int i = 0; i < DIFFICULTY_NUM; i++)
     {
         const bool isSelected = (i == selected);
         const bool isGod = (i == GameSettings::enDifficultyGod);
-        const wchar_t* text = isSelected ? DIFFICULTY_SELECTED_TEXTS[i] : DIFFICULTY_TEXTS[i];
+        const wchar_t* text = DIFFICULTY_TEXTS[i];
         Vector4 color = isSelected ? SHU_COLOR : UNSELECTED_COLOR;
         if (isGod && isSelected) { color = GOLD_INK_COLOR; }
         if (i == GameSettings::enDifficultyEasy && isSelected) { color = EASY_COLOR; }
+        if (isSelected && isFocus == false) { color = UNSELECTED_COLOR; }
         if (isGod && GameSettings::IsGodUnlocked() == false)
         {
             text = GOD_LOCKED_TEXT;
             color = UNSELECTED_COLOR;
         }
         SetCenter(m_difficultyFonts[i], text, DIFFICULTY_X[i], DIFFICULTY_Y,
-            isSelected ? SELECTED_SCALE : UNSELECTED_SCALE, color);
+            isSelected ? selectedScale : UNSELECTED_SCALE, color);
     }
 
     // 説明(クリアに必要な点数など)
@@ -719,64 +951,54 @@ void Title::ApplyDifficultyLook()
     SetCenter(m_difficultyInfoFont, text, 0.0f, DIFFICULTY_Y - 100.0f, 0.95f, INK_COLOR);
 }
 
-void Title::UpdateOneShotToggle()
+void Title::ToggleOneShot()
 {
-    m_isOneShotHover = false;
-    if (GameSettings::IsOneShotUnlocked() == false)
-    {
-        return;
-    }
-
-    // W S / ↑ ↓ / 十字キー上下(押した瞬間)、またはクリックで切りかえる
-    bool up = GameInput::IsMenuUpPress();
-    bool down = GameInput::IsMenuDownPress();
-    bool toggle = (up && m_prevUp == false) || (down && m_prevDown == false)
-        || g_pad[0]->IsTrigger(enButtonUp) || g_pad[0]->IsTrigger(enButtonDown);
-    m_prevUp = up;
-    m_prevDown = down;
-
-    Vector2 mouse;
-    if (GameInput::GetMouseUIPosition(mouse)
-        && fabsf(mouse.x) < ONE_SHOT_HIT_HALF_W && fabsf(mouse.y - ONE_SHOT_Y) < ONE_SHOT_HIT_HALF_H)
-    {
-        m_isOneShotHover = true;
-        if (GameInput::IsClickTrigger()) { toggle = true; }
-    }
-
-    if (toggle)
-    {
-        GameSettings::SetOneShotOn(GameSettings::IsOneShotOn() == false);
-        ApplyOneShotLook();
-    }
+    UiSound::Play(UiSound::enDecide);
+    GameSettings::SetOneShotOn(GameSettings::IsOneShotOn() == false);
+    ApplyOneShotLook();
 }
 
 void Title::ApplyOneShotLook()
 {
-    // 文字はそのまま。スイッチは Render で、今の状態のほうを出す
+    // スイッチは Render で、今の状態のほうを出す
     m_shownOneShotOn = GameSettings::IsOneShotOn();
+
+    // 文字(スイッチと合わせて真ん中にそろえる)。カーソルが合っている時は、朱色で少し大きく
+    const bool isFocus = (m_focus == enFocusOneShot);
+    const float textW = EstimateWidth(ONE_SHOT_TEXT) * ONE_SHOT_SCALE;
+    const float left = -(textW + SWITCH_GAP + SWITCH_WIDTH) * 0.5f;
+    SetCenter(m_oneShotFont, ONE_SHOT_TEXT, left + textW * 0.5f, ONE_SHOT_Y,
+        isFocus ? ONE_SHOT_FOCUS_SCALE : ONE_SHOT_SCALE, isFocus ? SHU_COLOR : INK_COLOR);
 }
 
-void Title::UpdateQuitHover()
+void Title::UpdateOneShotGlow()
 {
-    bool hover = false;
-    Vector2 mouse;
-    if (GameInput::GetMouseUIPosition(mouse))
+    const float rate = 0.5f + 0.5f * sinf(m_timer * ONE_SHOT_GLOW_SPEED * 6.2832f);
+    const Vector4 color(
+        ONE_SHOT_EDGE_DARK.x + (ONE_SHOT_EDGE_BRIGHT.x - ONE_SHOT_EDGE_DARK.x) * rate,
+        ONE_SHOT_EDGE_DARK.y + (ONE_SHOT_EDGE_BRIGHT.y - ONE_SHOT_EDGE_DARK.y) * rate,
+        ONE_SHOT_EDGE_DARK.z + (ONE_SHOT_EDGE_BRIGHT.z - ONE_SHOT_EDGE_DARK.z) * rate,
+        1.0f);
+    m_oneShotFont.SetShadowParam(true,
+        ONE_SHOT_EDGE_SIZE_MIN + (ONE_SHOT_EDGE_SIZE_MAX - ONE_SHOT_EDGE_SIZE_MIN) * rate, color);
+}
+
+void Title::ApplySettingsLook()
+{
+    const float scale = (m_focus == enFocusSettings) ? SETTINGS_HOVER_SCALE : 1.0f;
+    for (SpriteRender* button : { &m_settingsButton, &m_settingsButtonOn })
     {
-        hover = fabsf(mouse.x - QUIT_X) < QUIT_HIT_HALF_W && fabsf(mouse.y - QUIT_Y) < QUIT_HIT_HALF_H;
-    }
-    if (hover != m_isQuitHover)
-    {
-        m_isQuitHover = hover;
-        ApplyQuitLook();
+        button->SetScale(Vector3(scale, scale, 1.0f));
+        button->Update();
     }
 }
 
 void Title::ApplyQuitLook()
 {
-    // マウスが乗っている時は「」でかこんで、朱色で少し大きく(難易度えらびと同じ見せ方)
-    if (m_isQuitHover)
+    // カーソルが合っている時は、朱色で少し大きく(難易度えらびと同じ見せ方)
+    if (m_focus == enFocusQuit)
     {
-        SetCenter(m_quitFont, QUIT_HOVER_TEXT, QUIT_X, QUIT_Y, QUIT_HOVER_SCALE, SHU_COLOR);
+        SetCenter(m_quitFont, QUIT_TEXT, QUIT_X, QUIT_Y, QUIT_HOVER_SCALE, SHU_COLOR);
     }
     else
     {
@@ -790,6 +1012,66 @@ void Title::QuitGame()
     // (ウィンドウの×ボタンを押した時と同じ終わり方)
     GameSettings::Save();
     PostQuitMessage(0);
+}
+
+void Title::ApplyGalleryButtonLook()
+{
+    // 「やめる」と同じ見せ方(カーソルが合っている時は、朱色で少し大きく)
+    if (m_focus == enFocusGallery)
+    {
+        SetCenter(m_galleryButtonFont, GALLERY_TEXT, GALLERY_BUTTON_X, GALLERY_BUTTON_Y, QUIT_HOVER_SCALE, SHU_COLOR);
+    }
+    else
+    {
+        SetCenter(m_galleryButtonFont, GALLERY_TEXT, GALLERY_BUTTON_X, GALLERY_BUTTON_Y, QUIT_SCALE, GUIDE_COLOR);
+    }
+}
+
+void Title::OpenGallery()
+{
+    UiSound::Play(UiSound::enDecide);
+    m_isGallery = true;
+    m_isGalleryBackHover = false;
+    LockDirection();
+    ApplyGalleryBackLook();
+}
+
+void Title::CloseGallery()
+{
+    UiSound::Play(UiSound::enCancel);
+    m_isGallery = false;
+}
+
+void Title::UpdateGallery()
+{
+    // 「もどる」に、マウスが乗っているか
+    bool isBackHover = false;
+    Vector2 mouse;
+    if (GameInput::GetMouseUIPosition(mouse))
+    {
+        isBackHover = fabsf(mouse.x) < GALLERY_BACK_HIT_HALF_W && fabsf(mouse.y - GALLERY_BACK_Y) < GALLERY_BACK_HIT_HALF_H;
+    }
+    if (isBackHover != m_isGalleryBackHover)
+    {
+        m_isGalleryBackHover = isBackHover;
+        if (isBackHover) { UiSound::Play(UiSound::enMove); }
+        ApplyGalleryBackLook();
+    }
+
+    // もどる(Esc / Bボタン、「もどる」をクリック。えらぶ物がほかに無いので、Enter・Space・Aボタンでももどる)
+    if (GameInput::IsEscTrigger() || GameInput::IsPadTrigger(enButtonB)
+        || GameInput::IsMenuDecideTrigger() || GameInput::IsPadTrigger(enButtonA)
+        || (isBackHover && GameInput::IsClickTrigger()))
+    {
+        CloseGallery();
+    }
+}
+
+void Title::ApplyGalleryBackLook()
+{
+    // マウスが乗っている時は、朱色で少し大きく
+    SetCenter(m_galleryBackFont, L"もどる", 0.0f, GALLERY_BACK_Y,
+        m_isGalleryBackHover ? 1.15f : 1.0f, m_isGalleryBackHover ? SHU_COLOR : GUIDE_COLOR);
 }
 
 void Title::Render(RenderContext& rc)
@@ -833,9 +1115,38 @@ void Title::Render(RenderContext& rc)
             m_oneShotSwitchOff.Draw(rc);
         }
     }
-    m_guideFont.Draw(rc);
-    m_keyGuide.Draw(rc);
+    // 確認・ギャラリーには専用の案内があるので、その間は出さない
+    if (m_isConfirm == false && m_isGallery == false)
+    {
+        m_keyGuide.Draw(rc);
+    }
+    if (m_focus == enFocusSettings)
+    {
+        m_settingsButtonOn.Draw(rc);
+    }
+    else
+    {
+        m_settingsButton.Draw(rc);
+    }
     m_quitFont.Draw(rc);
+    m_galleryButtonFont.Draw(rc);
+
+    // ギャラリー
+    if (m_isGallery)
+    {
+        m_confirmVeil.Draw(rc);
+        m_galleryBack.Draw(rc);
+        m_galleryTitleFont.Draw(rc);
+        for (int i = 0; i < GALLERY_TRACK_NUM; i++)
+        {
+            m_galleryTrackFonts[i].Draw(rc);
+            m_galleryInfoFonts[i].Draw(rc);
+        }
+        m_galleryCreditFont.Draw(rc);
+        m_gallerySeCreditFont.Draw(rc);
+        m_galleryBackFont.Draw(rc);
+        m_galleryGuide.Draw(rc);
+    }
 
     // はじめる前の確認(一番上に描く)
     if (m_isConfirm)
@@ -846,6 +1157,6 @@ void Title::Render(RenderContext& rc)
         m_confirmInfoFont.Draw(rc);
         m_confirmYesFont.Draw(rc);
         m_confirmNoFont.Draw(rc);
-        m_confirmGuideFont.Draw(rc);
+        m_confirmGuide.Draw(rc);
     }
 }
