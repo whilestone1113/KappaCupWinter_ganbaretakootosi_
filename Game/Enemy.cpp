@@ -276,37 +276,31 @@ void Enemy::SetEnemyType(EnemyType type)
     {
     case enNormal:
         m_hp = 1;
-        m_hitRadius = 180.0f;
         scale = 1.0f;
         m_riseSpeed = 150.0f;   // (前は220。狙いやすいように遅くした)
         break;
     case enSpeed:
         m_hp = 1;
-        m_hitRadius = 180.0f;
         scale = 0.8f;
         m_riseSpeed = 180.0f;   // 少し速く上がってくる(前は320 → 220 → 180)
         break;
     case enTank:
         m_hp = 3;
-        m_hitRadius = 260.0f;
         scale = 1.8f;
         m_riseSpeed = 100.0f;   // 重いのでゆっくり(前は140)
         break;
     case enSpecial:
         m_hp = 1;
-        m_hitRadius = 180.0f;
         scale = 1.2f;
         m_riseSpeed = 180.0f;   // (前は260)
         break;
     case enBoss:
         m_hp = BOSS_HP;
-        m_hitRadius = 400.0f;
         scale = BOSS_SCALE;
         m_riseSpeed = BOSS_RISE_SPEED;
         break;
     case enPurple:
         m_hp = 1;
-        m_hitRadius = 180.0f;
         scale = 1.2f;
         m_riseSpeed = 170.0f;
         break;

@@ -61,7 +61,6 @@ public:
     Vector3 GetBodyCenter() const { return m_position + m_bodyOffset; }
     float GetBodyHalfHeight() const { return m_bodyHalf.y; }
     const Vector3& GetVelocity() const { return m_velocity; }
-    float GetHitRadius() const { return m_hitRadius; }
     bool IsHit(const Vector3& point, float radius) const;   
     // start → end の線が、黄色い部分(薄い箱)を通るか(予測線が凧の後ろに隠れるかを調べる)
     bool IsCrossLine(const Vector3& start, const Vector3& end) const
@@ -164,7 +163,6 @@ private:
     void ReleaseHoles();        // 穴を外す(しまう時)
 
     ModelRender m_modelRender;
-    FontRender  m_hpFont;       // HPバー(文字で表示)
 
     // 球が当たった所の穴(凧から見た位置。穴のモデルはみんなで使い回す)
     struct Hole
@@ -197,7 +195,6 @@ private:
 
     int   m_hp = 1;
     int   m_maxHp = 1;
-    float m_hitRadius = 80.0f;  // 弾との当たり判定の大きさ
     Vector3 m_bodyOffset = Vector3::Zero;   // 黄色い部分の中心(凧の原点からのずれ)
     Vector3 m_bodyHalf = Vector3::Zero;   // 黄色い部分の大きさの半分(横, 縦, 厚み)
     float   m_boundRadius = 100000.0f;    // 黄色い部分がすっぽり入る球の半径(IsHit を軽くするため。種類を決めた時に計算)

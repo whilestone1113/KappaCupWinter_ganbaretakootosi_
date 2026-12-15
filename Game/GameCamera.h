@@ -30,7 +30,6 @@ public:
 	// ---- エイムアシスト(コントローラーで操作している時だけ) ----
 	//  今の向きの近くにいる凧をさがす。見つかったら、弾が当たる向き(長さ1)と、近さ(0.0〜1.0)を入れて true
 	bool FindAimAssistTarget(Vector3& aimDir, float& strength) const;
-	float m_aimAssistTimer = 0.0f;   // 凧のほうへ引きよせる残り時間(スティックを動かしている間と、はなした少しあとまで)
 
 	Player* m_player;	//プレイヤー。
 	Vector3 m_toCameraPos;	//注視点から視点に向かうベクトル。

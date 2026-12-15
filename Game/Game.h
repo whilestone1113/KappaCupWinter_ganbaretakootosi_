@@ -15,8 +15,6 @@ public:
     void Render(RenderContext& rc);
 
 
-    // 時間切れになったか
-    bool IsTimeUp() const { return m_isTimeUp; }
     void EndGame();         // 時間切れで、リザルトへ進む
     void ReturnToTitle();   // 設定画面の「タイトルへ戻る」で、ゲームをやめてタイトルへ
 

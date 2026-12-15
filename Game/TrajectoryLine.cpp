@@ -19,7 +19,6 @@ namespace
 
     // 色(R, G, B, 透明度)
     const Vector4 COLOR_NORMAL(1.0f, 1.0f, 1.0f, 0.75f);   // ふつう: 白
-    const Vector4 COLOR_HIT_ENEMY(1.0f, 0.25f, 0.2f, 0.9f); // 凧に当たる: 赤
     const Vector4 COLOR_BEHIND(0.45f, 0.45f, 0.45f, 0.55f);  // 凧の後ろに隠れている所: 灰色
     const Vector4 COLOR_HITSCAN(0.55f, 0.95f, 1.0f, 0.8f);   // 即着弾の能力の時: 水色(まっすぐな線)
     const float   HITSCAN_MARK_SCALE = 1.2f;                 // 即着弾の時の、当たる所の印の大きさ
@@ -189,7 +188,7 @@ void TrajectoryLine::Update()
 
         // 凧に当たるか(Ballと同じ判定)
         //  弾は1フレームに75cm以上進むが、凧の板は厚さ10cmしかない。
-        //  今の位置だけ調べると板を飛びこえてしまう(線が赤くならない)ので、
+        //  今の位置だけ調べると板を飛びこえてしまう(線が凧で止まらない)ので、
         //  Ball と同じく、前の位置から今の位置までを細かく区切って、手前から順に調べる
         Vector3 move = hitPos - prevHitPos;
         int subSteps = (int)ceilf(move.Length() / Ball::HIT_CHECK_STEP);
@@ -238,8 +237,6 @@ void TrajectoryLine::Update()
     }
 
     // ---- 点を画面に置く(DOT_STEP フレームごと。弾が止まるフレームより前だけ) ----
-    const Vector4& color = hitEnemy ? COLOR_HIT_ENEMY : COLOR_NORMAL;
-
     for (int step = DOT_STEP; step < lastStep || (step == lastStep && hitStage == false && hitEnemy == false); step += DOT_STEP)
     {
         if (m_dotCount >= MAX_DOTS)
@@ -251,7 +248,7 @@ void TrajectoryLine::Update()
         if (PlaceSprite(dot, point, 1.0f))
         {
             // 手前の凧の後ろを通っている所は、灰色にする
-            dot.SetMulColor(IsBehindEnemy(point) ? COLOR_BEHIND : color);
+            dot.SetMulColor(IsBehindEnemy(point) ? COLOR_BEHIND : COLOR_NORMAL);
             dot.Update();
             m_dotCount++;
         }
@@ -264,7 +261,7 @@ void TrajectoryLine::Update()
         {
             // 凧に当たる時の着弾マークは、その凧の表面にあるので灰色にしない
             bool behind = (hitEnemy == false) && IsBehindEnemy(endPos);
-            m_endMark.SetMulColor(behind ? COLOR_BEHIND : color);
+            m_endMark.SetMulColor(behind ? COLOR_BEHIND : COLOR_NORMAL);
             m_endMark.Update();
             m_showEndMark = true;
         }
@@ -275,7 +272,7 @@ void TrajectoryLine::UpdateHitscanLine(Player* player)
 {
     // Player::FireHitscan と同じ計算で、当たる所を探す
     //  (まっすぐな線は、カメラから見ると真ん中の1点に重なって見えないので、点は出さず、
-    //   当たる所に大きめの印(照準)だけを出す。凧に当たる時は赤、それ以外は水色)
+    //   当たる所に大きめの印(照準)だけを出す。色は、凧に当たる時も水色のまま)
     Vector3 start, end;
     bool hitEnemy = false;
     player->FindHitscanTarget(player->GetPelletDirection(0), start, end, hitEnemy, nullptr);
@@ -284,7 +281,7 @@ void TrajectoryLine::UpdateHitscanLine(Player* player)
     {
         // 遠くても小さくならないように、大きさは決まった値にする
         m_endMark.SetScale(Vector3(HITSCAN_MARK_SCALE, HITSCAN_MARK_SCALE, 1.0f));
-        m_endMark.SetMulColor(hitEnemy ? COLOR_HIT_ENEMY : COLOR_HITSCAN);
+        m_endMark.SetMulColor(COLOR_HITSCAN);
         m_endMark.Update();
         m_showEndMark = true;
     }

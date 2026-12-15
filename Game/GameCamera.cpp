@@ -18,16 +18,15 @@ static const float PAD_SENSITIVITY_PITCH = 5.0f;
 static const float ADS_SENSITIVITY_RATE = 0.5f;
 static const float PAD_ADS_SENSITIVITY_RATE = 0.42f;
 
-// ---- エイムアシスト(コントローラーで操作している時だけ) ----
+// ---- エイムアシスト(コントローラーの右スティックで、視点を動かしている間だけ) ----
 //  1. 照準が凧の近くにある間は、視点がゆっくりになる(通りすぎにくい)
 //  2. 凧に当たる向きへ、視点を少しだけ引きよせる
 //  弱める・強める時は、ここの数字を変える(ASSIST_SLOW_RATE = 1.0、ASSIST_PULL_RATE = 0.0 で、アシストなし)
-static const float ASSIST_RANGE_DEG = 2.5f;        // 凧の見た目の大きさより、何度外まで効くか
-static const float ASSIST_RANGE_ADS_DEG = 1.5f;    // 〃(ADS中。ズームしているのでせまく)
-static const float ASSIST_SLOW_RATE = 0.5f;        // 凧のまん中をねらっている時の、視点の速さ(ふつうの何倍か)
-static const float ASSIST_PULL_RATE = 0.08f;       // 1フレームで、残りの角度の何割を引きよせるか
-static const float ASSIST_PULL_MAX_DEG = 0.3f;     // 1フレームに引きよせる角度の上限
-static const float ASSIST_HOLD_TIME = 0.4f;        // スティックをはなしてから、引きよせが続く時間(秒)
+static const float ASSIST_RANGE_DEG = 2.0f;        // 凧の見た目の大きさより、何度外まで効くか
+static const float ASSIST_RANGE_ADS_DEG = 1.25f;   // 〃(ADS中。ズームしているのでせまく)
+static const float ASSIST_SLOW_RATE = 0.65f;       // 凧のまん中をねらっている時の、視点の速さ(ふつうの何倍か)
+static const float ASSIST_PULL_RATE = 0.05f;       // 1フレームで、残りの角度の何割を引きよせるか
+static const float ASSIST_PULL_MAX_DEG = 0.15f;    // 1フレームに引きよせる角度の上限
 static const float ASSIST_MIN_Y = -1200.0f;        // これより下(雲海の中)の、見えない凧には効かない
 
 static const float DEG_PER_RAD = 180.0f / 3.14159265f;
@@ -157,6 +156,20 @@ bool GameCamera::FindAimAssistTarget(Vector3& aimDir, float& strength) const
 		return false;
 	}
 
+	// ペナルティタイプ(紫の凧)に照準が合っている時や、ねらう先の手前に紫の凧がいる時は効かない
+	//  (後ろにいる凧へのアシストで、紫の凧に当ててしまわないように)
+	const float targetDistance = (targetPos - eye).Length();
+	for (const Enemy* enemy : Enemy::GetList())
+	{
+		if (enemy->IsAlive() && enemy->IsPurple()
+			&& (enemy->IsCrossLine(eye, eye + look * targetDistance)
+				|| enemy->IsCrossLine(eye, eye + aimDir * targetDistance)
+				|| enemy->IsCrossLine(eye, targetPos)))
+		{
+			return false;
+		}
+	}
+
 	// 崖や屋台の向こうで見えない凧には効かない
 	Vector3 hitPos;
 	return TrajectoryLine::RayTestStage(eye, targetPos, hitPos) == false;
@@ -195,7 +208,8 @@ void GameCamera::Update()
 	//エイムアシスト: 凧の近くをねらっている間は、スティックの視点をゆっくりにする
 	Vector3 assistDir;
 	float assistStrength = 0.0f;
-	const bool isAssist = GameInput::IsUsingPad() && GameSettings::IsGameStopped() == false
+	const bool isStickInput = (x != 0.0f || y != 0.0f);
+	const bool isAssist = isStickInput && GameInput::IsUsingPad() && GameSettings::IsGameStopped() == false
 		&& FindAimAssistTarget(assistDir, assistStrength);
 	if (isAssist)
 	{
@@ -222,16 +236,8 @@ void GameCamera::Update()
 	qRot.Apply(m_toCameraPos);
 
 	//エイムアシスト: 弾が当たる向きへ、少しだけ引きよせる
-	//  何もしていないのに視点が動かないよう、スティックを動かしている間(と、はなした少しあと)と、ADS中だけ
-	if (x != 0.0f || y != 0.0f || m_player->IsAds())
-	{
-		m_aimAssistTimer = ASSIST_HOLD_TIME;
-	}
-	else if (m_aimAssistTimer > 0.0f)
-	{
-		m_aimAssistTimer -= 1.0f / 60.0f;
-	}
-	if (isAssist && m_aimAssistTimer > 0.0f)
+	//  (isAssist は、右スティックを動かしている間だけ true。はなしたら、ADS中でもすぐに止まる)
+	if (isAssist)
 	{
 		const Vector3 look = GetLookDirection();
 		const float angleDeg = acosf(fmaxf(-1.0f, fminf(1.0f, look.Dot(assistDir)))) * DEG_PER_RAD;

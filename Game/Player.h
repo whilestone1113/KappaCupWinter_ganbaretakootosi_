@@ -33,7 +33,6 @@ public:
 
 	// 羽子板をわたす(店主との会話が終わった時に呼ぶ)。それまでは羽子板を持っていない(見えない・撃てない)
 	void GivePaddle();
-	bool HasPaddle() const { return m_hasPaddle; }
 
 	// 試し打ちが終わった時に呼ぶ。飛んでいる弾・能力・得点の表示を、本番の前の状態に戻す
 	void ResetAfterPractice();

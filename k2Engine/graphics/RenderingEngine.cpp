@@ -340,7 +340,12 @@ namespace nsK2Engine {
         ZPrepass(rc);
 
         // ライトカリング
-        m_lightCulling.Execute(rc);
+        //  ポイントライトもスポットライトも無い時は、探す光が無いので飛ばす
+        //  (光が0個でも GTX 1050 で1フレームに約6.6ミリ秒かかっていた)
+        if (m_deferredLightingCB.m_light.numPointLight > 0
+            || m_deferredLightingCB.m_light.numSpotLight > 0) {
+            m_lightCulling.Execute(rc);
+        }
 
         // G-Bufferへのレンダリング
         RenderToGBuffer(rc);
@@ -356,9 +361,6 @@ namespace nsK2Engine {
         // ディファードライティング
         DeferredLighting(rc);
             
-        // 不透明オブジェクトの描画が終わった時点でスナップショットを撮影する
-        SnapshotMainRenderTarget(rc, EnMainRTSnapshot::enDrawnOpacity);
-
         // フォワードレンダリング
         ForwardRendering(rc);
 
